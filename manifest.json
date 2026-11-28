@@ -1,0 +1,35 @@
+{
+  "name": "AgriPulse SL — Smart Agricultural Platform",
+  "short_name": "AgriPulse SL",
+  "description": "Smart agricultural marketplace for Sri Lanka. Connect farmers with buyers, track crop prices at all 18 Economic Centers, get live weather advice, and manage harvest advertisements in Sinhala, Tamil and English.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#16a34a",
+  "theme_color": "#16a34a",
+  "lang": "si",
+  "categories": ["business", "food", "lifestyle"],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshot-1.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "label": "Farmer dashboard — crop management"
+    },
+    {
+      "src": "screenshot-2.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "label": "Market prices at Economic Centers"
+    }
+  ]
+}

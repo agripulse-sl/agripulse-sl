@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgriPulse SL v3 — Smart Agricultural Platform</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16a34a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AgriPulse SL">
+<link rel="apple-touch-icon" href="icon.svg">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react@17.0.2/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@17.0.2/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.js"></script>
+<style>
+.fade{animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.tab-active{background:#16a34a;color:#fff}
+.tab-btn{transition:all .2s}
+.chat-me{background:#16a34a;color:#fff;border-radius:16px 16px 4px 16px}
+.chat-them{background:#f3f4f6;color:#1f2937;border-radius:16px 16px 16px 4px}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:#9ca3af;border-radius:2px}
+body{font-family:'Segoe UI',system-ui,sans-serif}
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div id="root"><div id="ap-loading" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;background:#f0fdf4"><div style="width:52px;height:52px;border:5px solid #bbf7d0;border-top-color:#16a34a;border-radius:50%;animation:apspin 1s linear infinite"></div><p style="margin-top:18px;color:#15803d;font-size:16px;font-weight:600">AgriPulse SL</p><p style="color:#6b7280;font-size:13px;margin-top:4px" id="ap-status">Loading libraries…</p><style>@keyframes apspin{to{transform:rotate(360deg)}}</style></div></div>
+<script>
+(function(){
+  function showErr(title,msg){
+    var r=document.getElementById('root');
+    r.innerHTML='<div style="padding:28px;font-family:monospace;background:#fef2f2;color:#991b1b;border:3px solid #fca5a5;margin:28px;border-radius:14px;max-height:85vh;overflow:auto"><h2 style="margin:0 0 14px;font-family:sans-serif">🚨 '+title+'</h2><pre style="white-space:pre-wrap;font-size:12px;overflow:auto">'+msg+'</pre></div>';
+  }
+  window.addEventListener('error',function(e){showErr('JavaScript Error',e.message+'\n'+(e.filename?e.filename+':'+e.lineno:'')+'\n\n'+(e.error&&e.error.stack?e.error.stack:''));});
+  window.addEventListener('unhandledrejection',function(e){showErr('Async Error',String(e.reason));});
+  setTimeout(function(){
+    var el=document.getElementById('ap-loading');
+    if(el){var s=document.getElementById('ap-status');if(s)s.textContent='Still loading — CDN may be slow…';}
+  },5000);
+  setTimeout(function(){
+    var el=document.getElementById('ap-loading');
+    if(el)showErr('Load Timeout','CDN scripts did not load within 15s.\nLoaded: React='+(typeof React)+', ReactDOM='+(typeof ReactDOM)+', htm='+(typeof htm));
+  },15000);
+})();
+</script>
+<script>
+/* ── INLINE ERROR REPORTER ─────────────────────────────── */
+function apErr(label,e){
+  var root=document.getElementById('root');
+  if(root) root.innerHTML='<div style="padding:28px;font-family:monospace;background:#fef2f2;color:#991b1b;border:3px solid #fca5a5;margin:28px;border-radius:14px;max-height:85vh;overflow:auto"><h2 style="font-family:sans-serif;margin:0 0 14px">🚨 '+label+'</h2><pre style="white-space:pre-wrap;font-size:12px">'+String(e)+(e&&e.stack?'\n\n'+e.stack:'')+'</pre></div>';
+}
+/* ─────────────────────────────────────────────────────── */
+const {useState,useEffect,useRef,useCallback,useMemo}=React;
+const html=htm.bind(React.createElement);
+
+/* ═══════════════════════════════════════════════════
+   CROPS — 25 vegetables (DOA Sri Lanka standards)
+═══════════════════════════════════════════════════ */
+const CROPS={
+  carrot:    {name:{en:'Carrot',si:'කැරට්',ta:'கேரட்'},emoji:'🥕',days:90, yield:15000,zone:'Up-country',   price:230},
+  beans:     {name:{en:'Beans',si:'බෝංචි',ta:'பீன்ஸ்'},emoji:'🫘',days:65, yield:3000, zone:'Up/Mid',       price:280},
+  leeks:     {name:{en:'Leeks',si:'ලීක්ස්',ta:'லீக்ஸ்'},emoji:'🌿',days:110,yield:8000, zone:'Up-country',   price:180},
+  tomato:    {name:{en:'Tomato',si:'තක්කාලි',ta:'தக்காளி'},emoji:'🍅',days:75, yield:12000,zone:'Mid-country', price:95},
+  cabbage:   {name:{en:'Cabbage',si:'ගෝවා',ta:'முட்டைக்கோஸ்'},emoji:'🥬',days:100,yield:20000,zone:'Up-country',price:55},
+  brinjal:   {name:{en:'Brinjal',si:'වම්බටු',ta:'கத்தரிக்காய்'},emoji:'🍆',days:100,yield:10000,zone:'Low/Mid',price:120},
+  pumpkin:   {name:{en:'Pumpkin',si:'වට්ටක්කා',ta:'பரங்கிக்காய்'},emoji:'🎃',days:110,yield:14000,zone:'Low/Mid',price:75},
+  okra:      {name:{en:'Okra',si:'බෙදෙල්',ta:'வெண்டைக்காய்'},emoji:'🌱',days:55, yield:5000, zone:'Low-country',price:160},
+  chili:     {name:{en:'Green Chili',si:'ලොකු මිරිස්',ta:'பச்சை மிளகாய்'},emoji:'🌶️',days:90,yield:4000,zone:'All zones',price:340},
+  beetroot:  {name:{en:'Beetroot',si:'බීට් රූට්',ta:'பீட்ரூட்'},emoji:'🫚',days:70, yield:12000,zone:'Up-country', price:140},
+  bitter:    {name:{en:'Bitter Gourd',si:'කරවිල',ta:'பாகற்காய்'},emoji:'🥒',days:70, yield:5000, zone:'All zones',  price:200},
+  potato:    {name:{en:'Potato',si:'අල',ta:'உருளைக்கிழங்கு'},emoji:'🥔',days:100,yield:10000,zone:'Up-country',  price:110},
+  sweet_potato:{name:{en:'Sweet Potato',si:'බතල',ta:'சர்க்கரைவள்ளி'},emoji:'🍠',days:120,yield:8000,zone:'Low/Mid',price:85},
+  radish:    {name:{en:'Radish',si:'රාබු',ta:'முள்ளங்கி'},emoji:'🌱',days:35, yield:10000,zone:'Up/Mid',       price:60},
+  drumstick: {name:{en:'Drumstick',si:'මුරුංගා',ta:'முருங்கை'},emoji:'🥦',days:180,yield:3000, zone:'Low-country', price:150},
+  snake_gourd:{name:{en:'Snake Gourd',si:'පතෝල',ta:'புடலங்காய்'},emoji:'🥒',days:65,yield:6000,zone:'Low/Mid',   price:120},
+  long_bean: {name:{en:'Long Bean',si:'මෑ කරළ',ta:'தட்டப்பயறு'},emoji:'🫘',days:55, yield:4000, zone:'Low-country',price:180},
+  winged_bean:{name:{en:'Winged Bean',si:'දඹල',ta:'சிறகு பீன்ஸ்'},emoji:'🫘',days:65,yield:3500,zone:'Low-country',price:200},
+  capsicum:  {name:{en:'Capsicum',si:'කුකුල් මිරිස්',ta:'குடைமிளகாய்'},emoji:'🫑',days:90,yield:5000,zone:'Mid-country',price:280},
+  corn:      {name:{en:'Corn',si:'බඩිරිඳු',ta:'சோளம்'},emoji:'🌽',days:90, yield:5000, zone:'Low/Mid',       price:40},
+  onion:     {name:{en:'Onion',si:'ළූනු',ta:'வெங்காயம்'},emoji:'🧅',days:120,yield:8000, zone:'Dry zone',    price:160},
+  gotukola:  {name:{en:'Gotukola',si:'ගොටුකොළ',ta:'வல்லாரை'},emoji:'🌿',days:60, yield:2000, zone:'Low/Mid',  price:120},
+  mukunuwenna:{name:{en:'Mukunuwenna',si:'මුකුනුවන්න',ta:'முக்குணுவென்னா'},emoji:'🌿',days:45,yield:2500,zone:'Low-country',price:100},
+  ash_plantain:{name:{en:'Ash Plantain',si:'ලීඹ කෙසෙල්',ta:'வாழைக்காய்'},emoji:'🍌',days:300,yield:20000,zone:'Low-country',price:50},
+  waterspinach:{name:{en:'Water Spinach',si:'කංකුං',ta:'வெட்டிலைக் கீரை'},emoji:'🥬',days:30,yield:3000,zone:'Low-country',price:80},
+};
+
+/* ═══════════════════════════════════════════════════
+   18 DEDICATED ECONOMIC CENTERS
+═══════════════════════════════════════════════════ */
+const CENTERS=[
+  {id:'dambulla',      name:{en:'Dambulla',si:'දඹුල්ල',ta:'தம்புல்ல'},             lat:7.874,lng:80.651,factor:1.00},
+  {id:'nuwara',        name:{en:'Nuwara Eliya',si:'නුවරඑළිය',ta:'நுவரெலியா'},      lat:6.950,lng:80.789,factor:0.95},
+  {id:'keppetipola',   name:{en:'Keppetipola',si:'කෙප්පෙටිපොළ',ta:'கெப்பெட்டிபொல'},lat:6.793,lng:80.922,factor:0.93},
+  {id:'thambuttegama', name:{en:'Thambuttegama',si:'තඹුත්තේගාම',ta:'தம்புத்தேகாமை'},lat:8.102,lng:80.389,factor:0.98},
+  {id:'peliyagoda',    name:{en:'Peliyagoda',si:'පෙළියගොඩ',ta:'பெலியகொட'},          lat:7.007,lng:79.889,factor:1.10},
+  {id:'meegoda',       name:{en:'Meegoda',si:'මීගොඩ',ta:'மீகொட'},                   lat:6.831,lng:80.030,factor:1.08},
+  {id:'veyangoda',     name:{en:'Veyangoda',si:'වේයන්ගොඩ',ta:'வேயன்கொட'},          lat:7.157,lng:80.002,factor:1.05},
+  {id:'narahenpita',   name:{en:'Narahenpita',si:'නාරාහේන්පිට',ta:'நாரஹேன்பிட்ட'}, lat:6.910,lng:79.876,factor:1.12},
+  {id:'ratmalana',     name:{en:'Ratmalana',si:'රත්මලාන',ta:'இரத்மலான'},            lat:6.821,lng:79.881,factor:1.10},
+  {id:'welisara',      name:{en:'Welisara',si:'වේලිසර',ta:'வேலிசர'},                lat:7.043,lng:79.903,factor:1.07},
+  {id:'piliyandala',   name:{en:'Piliyandala',si:'පිළියන්දල',ta:'பிளியந்தல'},       lat:6.797,lng:79.914,factor:1.06},
+  {id:'kandehandiya',  name:{en:'Kandehandiya',si:'කන්දෙහැන්දිය',ta:'கந்தேஹண்டிய'},lat:6.384,lng:80.096,factor:1.00},
+  {id:'embilipitiya',  name:{en:'Embilipitiya',si:'එම්බිලිපිටිය',ta:'எம்பிலிபிட்டிய'},lat:6.334,lng:80.848,factor:1.02},
+  {id:'weerawila',     name:{en:'Weerawila',si:'වීරවිල',ta:'வீரவில'},              lat:6.255,lng:81.197,factor:1.04},
+  {id:'kurunegala',    name:{en:'Kurunegala',si:'කුරුණෑගල',ta:'குருணாகல'},          lat:7.487,lng:80.365,factor:1.00},
+  {id:'kilinochchi',   name:{en:'Kilinochchi',si:'කිලිනොච්චි',ta:'கிளிநொச்சி'},    lat:9.383,lng:80.400,factor:1.05},
+  {id:'vavuniya',      name:{en:'Vavuniya',si:'වව්නියාව',ta:'வவுனியா'},              lat:8.751,lng:80.497,factor:1.03},
+  {id:'ampara',        name:{en:'Ampara / Batticaloa',si:'අම්පාර / මඩකලපුව',ta:'அம்பாறை / மட்டக்களப்பு'},lat:7.287,lng:81.672,factor:1.05},
+];
+
+/* Price generation (deterministic hash-based variation) */
+function hashV(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))&0xFFFFFF;return 0.88+(h%25)/100;}
+function genPrices(){
+  const p={};
+  Object.keys(CROPS).forEach(crop=>{
+    p[crop]={};
+    CENTERS.forEach(c=>{p[crop][c.id]=Math.round(CROPS[crop].price*c.factor*hashV(crop+c.id));});
+  });
+  return p;
+}
+
+/* District → lat/lng for weather API */
+const DIST_COORDS={
+  'Welimada':{lat:6.901,lng:80.924},'Nuwara Eliya':{lat:6.950,lng:80.789},
+  'Badulla':{lat:6.993,lng:81.055},'Kandy':{lat:7.291,lng:80.634},
+  'Matale':{lat:7.470,lng:80.623},'Kurunegala':{lat:7.487,lng:80.365},
+  'Anuradhapura':{lat:8.311,lng:80.404},'Polonnaruwa':{lat:7.940,lng:81.000},
+  'Colombo':{lat:6.927,lng:79.861},'Gampaha':{lat:7.091,lng:80.000},
+  'Kalutara':{lat:6.585,lng:80.000},'Galle':{lat:6.053,lng:80.220},
+  'Matara':{lat:5.950,lng:80.542},'Hambantota':{lat:6.124,lng:81.117},
+  'Ratnapura':{lat:6.683,lng:80.400},'Kegalle':{lat:7.252,lng:80.339},
+  'Monaragala':{lat:6.872,lng:81.350},'Ampara':{lat:7.287,lng:81.672},
+  'Batticaloa':{lat:7.717,lng:81.700},'Trincomalee':{lat:8.577,lng:81.233},
+  'Vavuniya':{lat:8.751,lng:80.497},'Jaffna':{lat:9.661,lng:80.026},
+  'Kilinochchi':{lat:9.383,lng:80.400},'Mannar':{lat:8.978,lng:79.904},
+  'Puttalam':{lat:8.031,lng:79.845},'Dambulla':{lat:7.874,lng:80.651},
+};
+
+/* ═══════════════════════════════════════════════════
+   MULTILINGUAL UI STRINGS
+═══════════════════════════════════════════════════ */
+const S={
+  en:{
+    langTitle:'Select Your Language',welcome:'Welcome to AgriPulse SL',tagline:'Smart Agricultural Platform for Sri Lanka',
+    loginTitle:'Sign In',regTitle:'Create Account',username:'Username / Phone',password:'Password',
+    fullName:'Full Name',district:'Your District',roleQ:'I am a',farmer:'Farmer',buyer:'Buyer',
+    buyerTypeQ:'Buyer Type',centerBuyer:'Economic Center Buyer',extBuyer:'External Buyer (Hotel / Supermarket / Exporter)',
+    yourCenter:'Your Economic Center',loginBtn:'Sign In',regBtn:'Create Account',
+    hasAcc:'Already have an account? Sign in',noAcc:"Don't have an account? Register",
+    logout:'Logout',demo:'Demo accounts',
+    tabCrops:'My Crops',tabAds:'Market Ads',tabGuide:'Crop Guide',tabWeather:'Weather',tabSupply:'Supply & Forecast',
+    tabMarket:'Marketplace',tabNego:'Negotiations',tabBSupply:'Supply',tabBWeather:'Weather',
+    addCrop:'Add New Crop',cropLoss:'Report Crop Loss / Damage',postAd:'Post Harvest Advertisement',
+    harvestDate:'Expected Harvest Date',qty:'Estimated Quantity (kg)',askPrice:'Asking Price (Rs/kg)',
+    cropLossPct:'% of crop damaged',updateLoss:'Update Loss Report',
+    chat:'Chat',call:'Quick Call',preOrder:'Place Pre-Order',pickup:'Farm-Gate Pickup',delivery:'Delivery Request',
+    agree:'Agree on Price',counterOffer:'Counter Offer',
+    adminTitle:'Admin Dashboard — All 18 Economic Centers',updatePrices:'Update Market Prices',
+    broadcast:'Broadcast National Alert',manageUsers:'Manage Users',analytics:'Analytics',
+    weatherTitle:'Live Weather & AI Advisory',selectDist:'Select District',
+    supplyTitle:'National Supply & AI Price Forecast',myAds:'My Harvest Advertisements',
+    activeNego:'Active Negotiations',marketplace:'Harvest Marketplace',
+    orderType:'Order Type',note:'Note / Instructions',submitOrder:'Submit Order',
+    farmGate:'Farm-Gate',deliveryReq:'Delivery',saving:'Saving...',saved:'Saved ✓',
+    noCrops:'No crops added yet. Add your first crop to get started.',
+    noAds:'No harvest advertisements posted yet.',
+    yourCrops:'Your Registered Crops',upcomingHarvest:'Upcoming Harvest',
+    daysLeft:'days to harvest',harvestReady:'Ready to harvest!',
+    centerPrices:'Economic Center Prices (Rs/kg)',aiAdvice:'AI Agricultural Advisory',
+    riskLevel:'Risk Level',recommendation:'Recommendation',
+    forecast7:'7-Day Weather Forecast',temp:'Temperature',rain:'Rainfall',
+    nationalSupply:'National Supply Estimate',priceHistory:'Price History (7 days)',
+    totalSupply:'Total National Supply',avgPrice:'Avg. National Price',
+    viewGuide:'View Cultivation Guide',section_grow:'Growing Conditions',
+    section_fert:'Fertilizer Schedule',section_pest:'Pest & Disease Control',section_harvest:'Harvest & Post-Harvest',
+    lowRisk:'Low Risk',modRisk:'Moderate Risk',highRisk:'High Risk',
+    cropAdded:'Crop added!',lossUpdated:'Crop loss updated',adPosted:'Advertisement posted!',
+    orderPlaced:'Order placed!',alertSent:'Alert broadcast sent!',
+    pricesSaved:'Prices updated!',messageSent:'Message sent',
+    farmGateNote:'Buyer will come to your farm to collect',
+    delivNote:'You deliver to buyer\'s location',
+  },
+  si:{
+    langTitle:'භාෂාව තෝරන්න',welcome:'AgriPulse SL ට ඔබව සාදරයෙන් පිළිගනිමු',tagline:'ශ්‍රී ලංකාවේ ස්මාර්ට් කෘෂිකාර්මික වේදිකාව',
+    loginTitle:'ලොගින් වන්න',regTitle:'ගිණුම සාදන්න',username:'පරිශීලකනාමය / දූරකථනය',password:'මුරපදය',
+    fullName:'සම්පූර්ණ නම',district:'ඔබේ දිස්ත්‍රික්කය',roleQ:'මම',farmer:'ගොවියෙකු',buyer:'ගැනුම්කරු',
+    buyerTypeQ:'ගැනුම්කරු වර්ගය',centerBuyer:'ආර්ථික මධ්‍යස්ථාන ගැනුම්කරු',extBuyer:'බාහිර ගැනුම්කරු (හෝටලය / සුපිරිසැල / අපනයනකරු)',
+    yourCenter:'ඔබේ ආර්ථික මධ්‍යස්ථානය',loginBtn:'ලොගින් වන්න',regBtn:'ගිණුම සාදන්න',
+    hasAcc:'ගිණුමක් ඇත්ද? ලොගින් වන්න',noAcc:'ගිණුමක් නැද්ද? ලියාපදිංචි වන්න',
+    logout:'ඉවත් වන්න',demo:'ආදර්ශ ගිණුම්',
+    tabCrops:'මගේ වගා',tabAds:'වෙළඳ දැන්වීම්',tabGuide:'වගා මාර්ගෝපදේශය',tabWeather:'කාලගුණය',tabSupply:'සැපයුම සහ පුරෝකථනය',
+    tabMarket:'වෙළඳ ලෑලිය',tabNego:'මිල කේවල් කිරීම',tabBSupply:'ජාතික සැපයුම',tabBWeather:'කාලගුණ උපදෙස්',
+    addCrop:'නව වගාව',cropLoss:'වගා හානි / හේතු වාර්තා',postAd:'අස්වනු දැන්වීම් ලිවීම',
+    harvestDate:'අපේක්ෂිත අස්වනු දිනය',qty:'ඇස්තමේන්තු ප්‍රමාණය (kg)',askPrice:'ඉල්ලූ මිල (රු/kg)',
+    cropLossPct:'% හානිවූ වගා',updateLoss:'හානි යාවත්කාලීන',
+    chat:'කතා කරන්න',call:'ඇමතීම',preOrder:'පූර්ව ඇණවුම',pickup:'ගොවිතැනෙන් ලබා ගැනීම',delivery:'බෙදා හැරීමේ ඉල්ලීම',
+    agree:'මිලට එකඟ',counterOffer:'ප්‍රතිය-ෝජන',
+    adminTitle:'පරිපාලන කළමනාකාර — ආර්ථික මධ්‍යස්ථාන 18',updatePrices:'වෙළඳ මිල යාවත්කාලීන',
+    broadcast:'ජාතික ප්‍රකාශය',manageUsers:'පරිශීලක කළමනාකරණය',analytics:'ශ්‍රේයස් විශ්ලේෂණය',
+    weatherTitle:'සජීවී කාලගුණය සහ AI උපදෙස්',selectDist:'දිස්ත්‍රික්කය තෝරන්න',
+    supplyTitle:'ජාතික සැපයුම සහ AI මිල පුරෝකථනය',myAds:'මගේ අස්වනු දැන්වීම්',
+    activeNego:'ක්‍රියාකාරී කේවල් කිරීම',marketplace:'අස්වනු වෙළඳ ලෑලිය',
+    orderType:'ඇණවුම් වර්ගය',note:'සටහන / උපදෙස්',submitOrder:'ඇණවුම ඉදිරිපත් කරන්න',
+    farmGate:'ගොවිතැනෙන්',deliveryReq:'බෙදාහැරීම',saving:'සුරකිමින්...',saved:'සුරකිණා ✓',
+    noCrops:'වගා නැත. ඔබේ පළමු වගාව එකතු කරන්න.',noAds:'දැන්වීම් නොමැත.',
+    yourCrops:'ලියාපදිංචි වගා',upcomingHarvest:'ඉදිරි අස්වනු',
+    daysLeft:'දින ඉතිරිව',harvestReady:'අස්වනු කළ හැකි!',
+    centerPrices:'ආර්ථික මධ්‍ය. මිල (රු/kg)',aiAdvice:'AI කෘෂිකාර්මික උපදෙස්',
+    riskLevel:'අවදානම් මට්ටම',recommendation:'නිර්දේශය',
+    forecast7:'දින 7 කාලගුණ පුරෝකථනය',temp:'උෂ්ණත්වය',rain:'වර්ෂාව',
+    nationalSupply:'ජාතික සැපයුම් ඇස්තමේන්තුව',priceHistory:'මිල ඉතිහාසය (දින 7)',
+    totalSupply:'ජාතික සමස්ත සැපයුම',avgPrice:'සාමාන්‍ය ජාතික මිල',
+    viewGuide:'වගා මාර්ගෝපදේශය',section_grow:'වගා කොන්දේසි',
+    section_fert:'පොහොර කාලසටහන',section_pest:'කෘමිනාශක සහ රෝග',section_harvest:'අස්වනු නෙළීම',
+    lowRisk:'අඩු අවදානම',modRisk:'මධ්‍යම අවදානම',highRisk:'ඉහළ අවදානම',
+    cropAdded:'වගාව එකතු කළා!',lossUpdated:'හානි යාවත්කාලීන කළා',adPosted:'දැන්වීම ලිව්වා!',
+    orderPlaced:'ඇණවුම ලිව්වා!',alertSent:'ජාතික ප්‍රකාශය ගිය!',
+    pricesSaved:'මිල යාවත්කාලීන!',messageSent:'පණිවිඩය යැව්වා',
+    farmGateNote:'ගැනුම්කරු ගොවිතැනට පැමිණෙනු ඇත',
+    delivNote:'ඔබ ගැනුම්කරුට ලබා දෙන්න',
+  },
+  ta:{
+    langTitle:'மொழி தேர்வு',welcome:'AgriPulse SL-க்கு வரவேற்கிறோம்',tagline:'இலங்கைக்கான ஸ்மார்ட் விவசாய தளம்',
+    loginTitle:'உள்நுழைக',regTitle:'கணக்கு உருவாக்கு',username:'பயனர்பெயர் / தொலைபேசி',password:'கடவுச்சொல்',
+    fullName:'முழு பெயர்',district:'உங்கள் மாவட்டம்',roleQ:'நான்',farmer:'விவசாயி',buyer:'வாங்குபவர்',
+    buyerTypeQ:'வாங்குபவர் வகை',centerBuyer:'பொருளாதார மையம் வாங்குபவர்',extBuyer:'வெளி வாங்குபவர் (ஹோட்டல் / சூப்பர்மார்க்கெட் / ஏற்றுமதியாளர்)',
+    yourCenter:'உங்கள் பொருளாதார மையம்',loginBtn:'உள்நுழை',regBtn:'கணக்கு உருவாக்கு',
+    hasAcc:'கணக்கு உள்ளதா? உள்நுழைக',noAcc:'கணக்கு இல்லையா? பதிவு செய்க',
+    logout:'வெளியேறு',demo:'டெமோ கணக்குகள்',
+    tabCrops:'என் பயிர்கள்',tabAds:'சந்தை விளம்பரங்கள்',tabGuide:'பயிர் வழிகாட்டி',tabWeather:'வானிலை',tabSupply:'விநியோகம் & முன்னறிவிப்பு',
+    tabMarket:'சந்தை இடம்',tabNego:'விலை பேச்சுவார்த்தை',tabBSupply:'தேசிய விநியோகம்',tabBWeather:'வானிலை',
+    addCrop:'பயிர் சேர்க்கவும்',cropLoss:'பயிர் சேதம் பதிவு',postAd:'அறுவடை விளம்பரம்',
+    harvestDate:'எதிர்பார்க்கப்படும் அறுவடை தேதி',qty:'மதிப்பிடப்பட்ட அளவு (kg)',askPrice:'கேட்கும் விலை (ரூ/kg)',
+    cropLossPct:'% சேதமடைந்த பயிர்',updateLoss:'சேத புதுப்பிப்பு',
+    chat:'அரட்டை',call:'அழைப்பு',preOrder:'முன் ஆர்டர்',pickup:'பண்ணையிலிருந்து',delivery:'டெலிவரி கோரிக்கை',
+    agree:'விலையில் உடன்படு',counterOffer:'எதிர் சலுகை',
+    adminTitle:'நிர்வாக பலகை — 18 பொருளாதார மையங்கள்',updatePrices:'சந்தை விலை புதுப்பிப்பு',
+    broadcast:'தேசிய அறிவிப்பு',manageUsers:'பயனர் மேலாண்மை',analytics:'பகுப்பாய்வு',
+    weatherTitle:'நேரடி வானிலை & AI ஆலோசனை',selectDist:'மாவட்டம் தேர்வு',
+    supplyTitle:'தேசிய விநியோகம் & AI விலை முன்னறிவிப்பு',myAds:'என் அறுவடை விளம்பரங்கள்',
+    activeNego:'செயலில் உள்ள பேச்சுவார்த்தைகள்',marketplace:'அறுவடை சந்தை இடம்',
+    orderType:'ஆர்டர் வகை',note:'குறிப்பு / வழிமுறைகள்',submitOrder:'ஆர்டர் சமர்ப்பி',
+    farmGate:'பண்ணையிலிருந்து',deliveryReq:'டெலிவரி',saving:'சேமிக்கிறது...',saved:'சேமிக்கப்பட்டது ✓',
+    noCrops:'பயிர்கள் இல்லை. முதல் பயிரை சேர்க்கவும்.',noAds:'விளம்பரங்கள் இல்லை.',
+    yourCrops:'பதிவு செய்யப்பட்ட பயிர்கள்',upcomingHarvest:'வரவிருக்கும் அறுவடை',
+    daysLeft:'நாட்கள் மீதம்',harvestReady:'அறுவடைக்கு தயார்!',
+    centerPrices:'மையம் விலைகள் (ரூ/kg)',aiAdvice:'AI விவசாய ஆலோசனை',
+    riskLevel:'ஆபத்து நிலை',recommendation:'பரிந்துரை',
+    forecast7:'7-நாள் வானிலை',temp:'வெப்பநிலை',rain:'மழை',
+    nationalSupply:'தேசிய விநியோக மதிப்பீடு',priceHistory:'விலை வரலாறு (7 நாட்கள்)',
+    totalSupply:'மொத்த தேசிய விநியோகம்',avgPrice:'சராசரி தேசிய விலை',
+    viewGuide:'வழிகாட்டி',section_grow:'வளர்ச்சி நிலைமைகள்',
+    section_fert:'உர அட்டவணை',section_pest:'பூச்சி & நோய் கட்டுப்பாடு',section_harvest:'அறுவடை',
+    lowRisk:'குறைந்த ஆபத்து',modRisk:'மிதமான ஆபத்து',highRisk:'அதிக ஆபத்து',
+    cropAdded:'பயிர் சேர்க்கப்பட்டது!',lossUpdated:'சேதம் புதுப்பிக்கப்பட்டது',adPosted:'விளம்பரம் பதிவிடப்பட்டது!',
+    orderPlaced:'ஆர்டர் வழங்கப்பட்டது!',alertSent:'தேசிய அறிவிப்பு அனுப்பப்பட்டது!',
+    pricesSaved:'விலைகள் புதுப்பிக்கப்பட்டன!',messageSent:'செய்தி அனுப்பப்பட்டது',
+    farmGateNote:'வாங்குபவர் உங்கள் பண்ணைக்கு வருவார்',
+    delivNote:'நீங்கள் வாங்குபவரிடம் வழங்குவீர்கள்',
+  }
+};
+
+/* ═══════════════════════════════════════════════════
+   STORAGE HELPERS
+═══════════════════════════════════════════════════ */
+const LS={
+  get:k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch{return null;}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}},
+};
+const t=(lang,key)=>S[lang]?.[key]||S.en[key]||key;
+
+function initStorage(){
+  if(LS.get('ap3_init')) return;
+  LS.set('ap3_users',[
+    {id:'f1',username:'farmer1',password:'123',role:'farmer',name:'Kamal Perera',district:'Welimada',phone:'0712345678'},
+    {id:'cb1',username:'center_buyer1',password:'123',role:'buyer',buyerType:'center',name:'Dambulla EC Agent',center:'dambulla',biz:'Economic Center',phone:'0723456789'},
+    {id:'eb1',username:'ext_buyer1',password:'123',role:'buyer',buyerType:'external',name:'Colombo Grand Hotel',center:'',biz:'Hotel',district:'Colombo',phone:'0114567890'},
+  ]);
+  LS.set('ap3_prices',genPrices());
+  LS.set('ap3_ads',[
+    {id:'ad1',farmerId:'f1',farmerName:'Kamal Perera',farmerDistrict:'Welimada',farmerPhone:'0712345678',
+     crop:'carrot',qty:500,askPrice:220,harvestDate:'2026-12-10',note:'Premium quality, DOA certified',posted:Date.now()-86400000},
+    {id:'ad2',farmerId:'f1',farmerName:'Kamal Perera',farmerDistrict:'Welimada',farmerPhone:'0712345678',
+     crop:'cabbage',qty:1200,askPrice:50,harvestDate:'2026-12-18',note:'Fresh from up-country',posted:Date.now()-43200000},
+  ]);
+  LS.set('ap3_orders',[]);
+  LS.set('ap3_alerts',[]);
+  LS.set('ap3_crops_f1',[
+    {id:'c1',crop:'carrot',acres:2,planted:'2026-09-10',lossPercent:0,note:''},
+    {id:'c2',crop:'cabbage',acres:1.5,planted:'2026-08-28',lossPercent:0,note:''},
+  ]);
+  LS.set('ap3_init',true);
+}
+
+/* ═══════════════════════════════════════════════════
+   GUIDE DATA (25 crops × 4 sections × 3 languages)
+═══════════════════════════════════════════════════ */
+const GD={
+  carrot:{
+    grow:{en:['Loam soil pH 6–7, raised beds 30cm high','Sow 1cm deep, thin seedlings to 5cm spacing','Irrigate every 3–4 days; avoid waterlogging'],
+          si:['ලෝමී පස pH 6–7, ගොඩ ඇල්ල 30cm','බීජ 1cm ගැඹුරු, 5cm ඉඩ','දින 3–4 ට ජලය, ගොඩ නොදෙන්න'],
+          ta:['களிமண் pH 6–7, 30cm உயர் படுக்கைகள்','1cm ஆழத்தில் விதை, 5cm இடைவெளி','3–4 நாள் நீர்ப்பாசனம்']},
+    fert:{en:['Basal: compost 100kg + RP 2kg per perch','Week 3: Urea 1kg + KCl 0.5kg per 10m row','Week 6: foliar NPK spray'],
+          si:['ශාකාරෝ: කොම්පෝ 100kg + RP 2kg','සති 3: යූ 1kg + KCl 0.5kg','සති 6: කොළ NPK'],
+          ta:['நடவு: 100kg உரம் + RP 2kg','3 வாரம்: யூரியா + KCl','6 வாரம்: இலை NPK']},
+    pest:{en:['Aphids: neem oil 5ml/L spray weekly','Root rot: improve drainage, avoid overwater','Alternaria blight: Mancozeb 2g/L every 2 weeks'],
+           si:['ෆිනීළ: නීම් 5ml/L','මූල: ජලාපවහනය ඉහළ','ජෙළිය: Mancozeb 2g/L'],
+           ta:['பூச்சி: வேப்ப 5ml/L','வேர் அழுகல்: வடிகால்','நோய்: Mancozeb 2g/L']},
+    harvest:{en:['Harvest at 90–100 days when shoulder flush with soil','Early morning harvest preserves quality','Grade A: uniform shape, 15–20cm, no cracks'],
+             si:['දින 90–100, ළා ශ. 15–20cm','උදෑ නෙළීම ගුණාත්මක','A: ඒකාකාර, ඉරිතිලි නෑ'],
+             ta:['90–100 நாள், 15–20cm','காலை அறுவடை','A தரம்: சீரான, 15cm+']}},
+  beans:{
+    grow:{en:['Well-drained loam pH 6.0–6.8','Sow 3cm deep, 15cm × 30cm spacing','Avoid overhead irrigation; drip preferred'],
+          si:['ලෝමී pH 6–6.8, හොඳ ජලාප','ගැඹ 3cm, 15×30cm','ජලය ඉහළ නොදෙන්න'],
+          ta:['pH 6–6.8, நல்ல வடிகால்','3cm ஆழம், 15×30cm','மேல் நீர் தவிர்க்கவும்']},
+    fert:{en:['Basal: RP 2kg + compost per perch','Week 3: CAN 1kg per 10m','Week 6: MOP 0.5kg per 10m'],
+          si:['ශාකාරෝ: RP + කොම්','සති 3: CAN 1kg','සති 6: MOP'],
+          ta:['நடவு: RP + உரம்','3 வாரம்: CAN','6 வாரம்: MOP']},
+    pest:{en:['Bean rust: copper fungicide spray','Pod borer: Chlorpyrifos at pod formation','Whitefly: yellow sticky traps + neem'],
+           si:['Rust: තඹ දිලීරනාශක','Pod borer: Chlorpyrifos','සුදු: කහ ෆ්ලෙග']},
+    harvest:{en:['65–70 days; harvest pods before they harden','Harvest every 2–3 days at peak','Store at 7–10°C for shelf life'],
+             si:['දින 65–70','දින 2–3 ට නෙළීම','7–10°C ගබඩා']}},
+  leeks:{
+    grow:{en:['Up-country cool climate, pH 6–7','Transplant seedlings at 20cm spacing','Deep watering twice weekly'],
+          si:['උඩරට, pH 6–7','රෝපා 20cm ඉඩ','සති 2 ජලය'],ta:['மேட்டு நாடு, pH 6–7','20cm இடைவெளி','2 முறை நீர்']},
+    fert:{en:['Basal: compost 150kg/perch + RP','Week 4: Urea 1.5kg + KCl','Week 8: CAN 1kg top-dress'],
+          si:['ශාකාරෝ: කොම් 150kg','සති 4: යූ+KCl','සති 8: CAN'],ta:['150kg உரம்','4 வாரம்: யூரியா','8 வாரம்: CAN']},
+    pest:{en:['Thrips: Dimethoate spray','Purple blotch: Mancozeb 2g/L','Root nematode: crop rotation'],
+           si:['Thrips: Dimethoate','ජෙළිය: Mancozeb','Nematode: ෙවනස්']},
+    harvest:{en:['110–120 days; harvest when diameter 2cm+','Cut at base, remove outer leaves','Bunch and cool immediately'],
+             si:['දින 110–120, 2cm+ Ø','පාදයෙන් කපන්','Bunch කරන්']}},
+  tomato:{
+    grow:{en:['Sandy loam pH 6–6.8, good drainage','Stake plants at 30cm height','Drip irrigation preferred; mulch to retain moisture'],
+          si:['රෙතල් ලෝමී pH 6–6.8','සොයිල් 30cm දී ලී','ජලය ටිකා'],ta:['pH 6–6.8, நல்ல மண்','30cm இல் கம்பு','சொட்டு நீர்']},
+    fert:{en:['Basal: compost + RP at transplanting','Every 2 weeks: NPK 12-24-12 foliar','Fruit set: KNO3 1kg per 10m'],
+          si:['ශාකාරෝ: කොම් + RP','සති 2: NPK','ගෙඩි: KNO3'],ta:['நடவு: உரம்','2 வாரம்: NPK','காய்: KNO3']},
+    pest:{en:['Early blight: Mancozeb weekly','Fruit borer: NSKE 5% spray','Bacterial wilt: use resistant varieties'],
+           si:['Blight: Mancozeb','Borer: NSKE 5%','Wilt: ශක්ත'],},
+    harvest:{en:['75–85 days; harvest at mature-green to breaker','Handle carefully to avoid bruising','Store at 13–18°C for transport'],
+             si:['දින 75–85','ෙකොළ-කෙළ ගනිමු','13–18°C ගබඩා']}},
+  cabbage:{
+    grow:{en:['Up-country cool temps 15–20°C','Transplant 30×45cm spacing after 4 weeks nursery','Need 500–600mm rainfall or irrigation'],
+          si:['15–20°C, 30×45cm','සති 4 රෝප','500–600mm ජලය'],ta:['15–20°C','30×45cm','500–600mm நீர்']},
+    fert:{en:['Basal: compost 150kg + RP 3kg/perch','Week 2: Urea 2kg per 10m','Week 5: KCl 1kg + Urea 1kg'],
+          si:['ශාකාරෝ: කොම් 150kg','සති 2: Urea','සති 5: KCl+Urea'],ta:['150kg உரம்','2 வாரம்: யூரியா','5 வாரம்: KCl']},
+    pest:{en:['Diamond-back moth: Bt spray','Black rot: copper-based fungicide','Root clubbing: lime soil before planting'],
+           si:['DBM: Bt','ලේ දිලිය: Cu','Clubbing: lime']},
+    harvest:{en:['100–110 days; head firm and tight','Cut with 3–4 wrapper leaves intact','Grade by weight: A>1.5kg, B>1kg'],
+             si:['දින 100–110','ශිරස් තද','A>1.5kg, B>1kg']}},
+  brinjal:{
+    grow:{en:['Warm lowland, pH 5.8–6.5','Transplant 60×75cm; full sun','Water deeply 2–3 times weekly'],
+          si:['උෂ්ණ, pH 5.8–6.5','60×75cm, හිරු','ගැඹ ජලය'],ta:['அனலான, pH 5.8–6.5','60×75cm','ஆழ நீர்']},
+    fert:{en:['Basal: FYM 200kg + RP/perch','Month 1: Urea 1.5kg per 10m','Month 2: MOP 1kg + Urea 1kg'],
+          si:['ශාකාරෝ: ගොම 200kg','මාස 1: Urea','මාස 2: MOP+Urea'],ta:['200kg ஆடு உரம்','மாதம் 1: யூரியா','மாதம் 2: MOP']},
+    pest:{en:['Shoot borer: Chlorpyrifos; remove bored shoots','Little leaf (phytoplasma): remove & destroy','Fruit rot: improve drainage'],
+           si:['Shoot borer: Chlor','Little leaf: ඉවත','Rot: ජලාප']},
+    harvest:{en:['100 days; harvest at shiny, immature stage','Harvest every 5–7 days','Avoid harvesting over-mature fruits'],
+             si:['දින 100, දිලෙන','දින 5–7 නෙළීම','Overripe ගන්නෙ නෑ']}},
+  pumpkin:{
+    grow:{en:['Sandy loam, pH 6–7; needs 3×3m space','Sow 3 seeds per hole, thin to 1–2 plants','Flood-irrigate at planting, then fortnightly'],
+          si:['3×3m ඉඩ, pH 6–7','3 බීජ/කුදු','සති 2 ජලය'],ta:['3×3m இடம், pH 6–7','3 விதை/குழி','2 வார நீர்']},
+    fert:{en:['Basal: compost 200kg per hole','Week 3: Urea 2kg per plant','Fruit filling: KNO3 2kg per 10 plants'],
+          si:['ශාකාරෝ: කොම් 200kg','සති 3: Urea','ගෙඩිය: KNO3'],ta:['200kg உரம்','3 வாரம்: யூரியா','காய்: KNO3']},
+    pest:{en:['Powdery mildew: wettable sulphur 2g/L','Melon fly: protein bait traps','Downy mildew: Metalaxyl+Mancozeb'],
+           si:['Mildew: S 2g/L','Melon fly: bait','Downy: Metalaxyl']},
+    harvest:{en:['110–120 days; cork-like stem, dull skin','Cut with 5cm stem attached','Store in cool, dry place up to 3 months'],
+             si:['දින 110–120','5cm දඬු','3 mas ගබඩා']}},
+  okra:{
+    grow:{en:['Sandy loam, pH 6–6.8; warm climate','Sow direct 3cm deep, 30×45cm','Water 2–3 times weekly; drought-tolerant'],
+          si:['pH 6–6.8, 30×45cm','ජලය සති 2–3','Drought ඉවසිලිවන්ත'],ta:['pH 6–6.8','30×45cm','2–3 முறை நீர்']},
+    fert:{en:['Basal: FYM 100kg + RP/perch','Week 3: Urea 1kg per 10m','Week 6: CAN 1kg'],
+          si:['ශාකාරෝ: ගොම 100kg','සති 3: Urea','සති 6: CAN'],ta:['100kg ஆடு உரம்','3 வாரம்: யூரியா','6 வாரம்: CAN']},
+    pest:{en:['Yellow vein mosaic virus: control whitefly vector','Root rot: avoid waterlogging','Aphids: neem oil spray'],
+           si:['Mosaic: whitefly','Root rot: ජලාප','Aphids: නීම්']},
+    harvest:{en:['50–55 days; harvest pods at 7–10cm length','Harvest every 2–3 days to maintain yield','Pods toughen rapidly; harvest on time'],
+             si:['දින 50–55, 7–10cm','දින 2–3 නෙළීම','Tender දී ගන්නෙ']}},
+  chili:{
+    grow:{en:['All zones; transplant at 45×60cm spacing','Full sun; stake at 30cm for support','Moderate water; avoid drought stress at flowering'],
+          si:['45×60cm, හිරු','30cm දී ලී','ගොඩ නෙ, Flower දී'],ta:['45×60cm, வெய்யில்','கம்பு','மலர் நேரம் நீர்']},
+    fert:{en:['Basal: compost + RP at planting','Week 3: Urea 1kg per 10m','Week 6: MOP 0.5kg foliar KNO3'],
+          si:['ශාකාරෝ: කොම්+RP','සති 3: Urea','සති 6: MOP+KNO3'],ta:['நடவு: உரம்','3 வாரம்: யூரியா','6 வாரம்: MOP']},
+    pest:{en:['Thrips and mites: Abamectin 1ml/L','Anthracnose: Mancozeb+Carbendazim','Chili mosaic: aphid control, resistant varieties'],
+           si:['Thrips: Abamectin','Anthracnose: Mancozeb','Mosaic: aphid නිවාරණ']},
+    harvest:{en:['90–120 days; harvest green or mature-red','Harvest every 7–10 days','Dry red chilies: allow full ripening on plant'],
+             si:['දින 90–120, කොළ/රතු','දින 7–10 නෙළීම','Dry: සම්පූ. පැකෙනා']}},
+  beetroot:{
+    grow:{en:['Loam, pH 6.5–7.5; up-country preferred','Sow 2.5cm deep, thin to 10cm spacing','Consistent moisture; drought causes zoning'],
+          si:['pH 6.5–7.5, 10cm ඉඩ','ස්ථිර ජලය, Drought නෑ'],ta:['pH 6.5–7.5','10cm இடைவெளி','சீரான நீர்']},
+    fert:{en:['Basal: compost 100kg + Boron foliar','Week 3: Urea 1kg per row','Week 5: MOP 0.5kg'],
+          si:['ශාකාරෝ: කොම්+Boron','සති 3: Urea','සති 5: MOP'],ta:['உரம் + Boron','3 வாரம்: யூரியா','5 வாரம்: MOP']},
+    pest:{en:['Cercospora leaf spot: Mancozeb','Root borer: Chlorpyrifos drench','Damping off: seed treatment with Thiram'],
+           si:['Spot: Mancozeb','Root borer: Chlor','Damping: Thiram']},
+    harvest:{en:['60–75 days; harvest when diameter 5–8cm','Twist off tops; avoid cutting roots','Store at 1–4°C up to 3 weeks'],
+             si:['දින 60–75, 5–8cm','Twist top','1–4°C ගබඩා']}},
+  bitter:{
+    grow:{en:['Sandy loam, pH 6–6.5; trellis needed','Sow 2 seeds per hole, 1.5m apart','Water every 2–3 days at fruiting'],
+          si:['Trellis, pH 6–6.5','1.5m ඉඩ','දින 2–3 ජලය'],ta:['Trellis, pH 6–6.5','1.5m இடைவெளி','2–3 நாள் நீர்']},
+    fert:{en:['Basal: FYM 150kg per hole','Week 4: Urea 1.5kg + MOP 0.5kg','Month 2: CAN 1kg foliar'],
+          si:['ශාකාරෝ: ගොම 150kg','සති 4: Urea+MOP','මාස 2: CAN'],ta:['150kg உரம்','4 வாரம்: யூரியா','மாதம் 2: CAN']},
+    pest:{en:['Powdery mildew: wettable sulphur','Fruit fly: protein bait traps','Mosaic: aphid control + remove infected plants'],
+           si:['Mildew: S','Fruit fly: bait','Mosaic: aphid']},
+    harvest:{en:['60–75 days; harvest when pale green, before turning yellow','Harvest every 3 days to maintain yield','For export: smaller, uniform fruits preferred'],
+             si:['දින 60–75, හෙළ','දින 3 නෙළීම','Export: කුඩා']}},
+  potato:{
+    grow:{en:['Up-country, pH 5.5–6.5; plant certified seed','Ridge planting 75×30cm; hill-up at 4 weeks','Avoid waterlogging; needs 500mm water/season'],
+          si:['pH 5.5–6.5, සහතික','75×30cm ridge','500mm ජලය/season'],ta:['pH 5.5–6.5','75×30cm','500mm நீர்']},
+    fert:{en:['Basal: compost 200kg + RP + KCl/perch','Week 3: Urea 2kg per 10m','Week 6: MOP 1kg + Urea 1kg'],
+          si:['ශාකාරෝ: කොම්+RP+KCl','සති 3: Urea 2kg','සති 6: MOP+Urea'],ta:['200kg உரம்','3 வாரம்: யூரியா','6 வாரம்: MOP']},
+    pest:{en:['Late blight: Metalaxyl+Mancozeb every 7 days','Common scab: maintain pH 5.5, avoid overwatering','Colorado beetle: Chlorpyrifos on appearance'],
+           si:['Late blight: Metalaxyl','Scab: pH 5.5','Beetle: Chlor']},
+    harvest:{en:['100–120 days; tops wilt and yellow','Cure 2 weeks at 10–15°C before storage','Store at 4–8°C in darkness; avoid green exposure'],
+             si:['දින 100–120','Cure සති 2','4–8°C, අඳුරු']}},
+  sweet_potato:{
+    grow:{en:['Sandy loam, pH 5.5–6.5; lowland warm climate','Plant vine cuttings 30cm × 60cm','Moderate water; drought-tolerant once established'],
+          si:['pH 5.5–6.5, Vine','30×60cm','Drought ඉවසිලිවන්ත'],ta:['pH 5.5–6.5','30×60cm','வறட்சி தாங்கும்']},
+    fert:{en:['Basal: compost + RP at planting','Month 1: Urea 1kg per 10m','Month 2: MOP 1kg per 10m'],
+          si:['ශාකාරෝ: කොම්+RP','මාස 1: Urea','මාස 2: MOP'],ta:['உரம் + RP','மாதம் 1: யூரியா','மாதம் 2: MOP']},
+    pest:{en:['Sweet potato weevil: use clean planting material','Leaf blight: copper fungicide','Nematodes: crop rotation with maize'],
+           si:['Weevil: සාф','Blight: Cu','Nematode: ෙවනස්']},
+    harvest:{en:['120–130 days; skin set test – scratch shows white not dry','Avoid bruising during harvest','Cure at 29°C for 1 week before storage'],
+             si:['දින 120–130','Cure 29°C/සත','ගබඩා රක්ෂා']}},
+  radish:{
+    grow:{en:['Sandy loam, pH 5.8–6.8; cool climate preferred','Sow direct 1cm deep, 5cm spacing','Water frequently; bolts in heat'],
+          si:['pH 5.8–6.8, 5cm ඉඩ','ජලය නිතර'],ta:['pH 5.8–6.8','5cm இடைவெளி','அடிக்கடி நீர்']},
+    fert:{en:['Basal: compost 50kg + RP/perch','Week 2: Urea 0.5kg per 10m','Light top-dress at week 4'],
+          si:['ශාකාරෝ: කොම් 50kg','සති 2: Urea'],ta:['50kg உரம்','2 வாரம்: யூரியா']},
+    pest:{en:['Aphids: neem spray','Flea beetle: Chlorpyrifos','Root gall nematode: solarize soil before planting'],
+           si:['Aphids: නීම්','Flea: Chlor','Nematode: Solar']},
+    harvest:{en:['30–40 days; harvest when root diameter 3–5cm','Twist and pull gently; avoid cracking','Bunch with tops; store at 1–4°C'],
+             si:['දින 30–40, 3–5cm','Twist ගනිමු','1–4°C ගබඩා']}},
+  drumstick:{
+    grow:{en:['Well-drained soil, pH 6–7; drought-tolerant perennial','Space 3–5m between trees; stake young plants','Irrigate weekly first year; then rain-fed'],
+          si:['pH 6–7, 3–5m ඉඩ','Year 1 ජලය'],ta:['pH 6–7, 3–5m','முதல் ஆண்டு நீர்']},
+    fert:{en:['At planting: FYM 10kg per hole','Year 1 month 2: Urea 100g per tree','Twice yearly: NPK 100g per tree'],
+          si:['ශාකාරෝ: ගොම 10kg','Urea 100g','NPK 100g ×2'],ta:['10kg உரம்','யூரியா 100g','NPK 100g ×2']},
+    pest:{en:['Bark borer: lindane paste on trunk','Powdery mildew: wettable sulphur spray','Caterpillars: Bt or hand-pick'],
+           si:['Borer: lindane','Mildew: S','Caterpillar: Bt']},
+    harvest:{en:['First pods 180–240 days from planting','Harvest pods 45–60cm length, still tender','Harvest 2–3 times per year from established trees'],
+             si:['දින 180–240','45–60cm, Tender','Year 2+ x3']}},
+  snake_gourd:{
+    grow:{en:['Sandy loam, pH 6–6.5; trellis with 2m support','Sow 2 seeds per hole, 1.5m apart','Water every 2–3 days; heavy fruiter needs good moisture'],
+          si:['Trellis 2m, 1.5m ඉඩ','දින 2–3 ජලය'],ta:['2m Trellis, 1.5m','2–3 நாள் நீர்']},
+    fert:{en:['Basal: FYM 150kg per hole + RP','Week 4: Urea 1.5kg per 10m','Month 2: MOP 1kg + CAN'],
+          si:['ශාකාරෝ: ගොම 150kg','සති 4: Urea','මාස 2: MOP'],ta:['150kg உரம்','4 வாரம்: யூரியா','மாதம் 2: MOP']},
+    pest:{en:['Fruit fly: methyl eugenol traps','Powdery mildew: wettable sulphur','Mosaic virus: aphid control'],
+           si:['Fruit fly: trap','Mildew: S','Mosaic: aphid']},
+    harvest:{en:['60–70 days; harvest daily at 50–80cm length','Overgrown fruits reduce yield','Light green, tender fruits command best price'],
+             si:['දින 60–70, 50–80cm','Daily නෙළීම','ළා ලා ගනිමු']}},
+  long_bean:{
+    grow:{en:['Warm lowland; trellis or pole support','Sow 3cm deep, 15×30cm spacing','Water regularly; avoid drought at pod-fill'],
+          si:['Trellis, 15×30cm','ජලය නිතර'],ta:['Trellis, 15×30cm','அடிக்கடி நீர்']},
+    fert:{en:['Basal: compost + RP at planting','Week 3: Urea 0.5kg per 10m','Week 5: MOP 0.5kg foliar'],
+          si:['ශාකාරෝ: කොම්+RP','සති 3: Urea','සති 5: MOP'],ta:['உரம் + RP','3 வாரம்','5 வாரம்: MOP']},
+    pest:{en:['Pod borer: Chlorpyrifos at first flower','Rust: copper-based spray','Aphids: neem oil 5ml/L'],
+           si:['Pod borer: Chlor','Rust: Cu','Aphids: නීම්']},
+    harvest:{en:['50–60 days; harvest pods at 50–80cm before seed swelling','Harvest every 2 days for quality','Store at 10°C; shelf life 5–7 days'],
+             si:['දින 50–60','දින 2 නෙළීම','10°C ගබඩා']}},
+  winged_bean:{
+    grow:{en:['Warm humid lowland; needs trellis support','Sow 3cm deep, 30×45cm spacing','Moderate water; fix nitrogen naturally'],
+          si:['Trellis, 30×45cm','ජලය, N-fixing'],ta:['Trellis, 30×45cm','N-நிலையாக்கம்']},
+    fert:{en:['Minimal N needed (fixes own N)','Basal: RP 1kg + compost/perch','Month 1: MOP 0.5kg per 10m'],
+          si:['N අඩු (self-fix)','RP+කොම්','MOP'],ta:['குறைந்த N','RP + உரம்','MOP']},
+    pest:{en:['Pod borer: Chlorpyrifos','Leaf folder: Dimethoate','Aphids: neem oil spray'],
+           si:['Pod borer: Chlor','Leaf folder: Dimethoate','Aphids: නීම්']},
+    harvest:{en:['60–70 days; harvest pods at 15–20cm length','All parts edible (pods, leaves, tubers, seeds)','Regular harvest extends production season'],
+             si:['දින 60–70, 15–20cm','සියල්ල කෑ හැකි','නිතර නෙළීම']}},
+  capsicum:{
+    grow:{en:['Mid-country; transplant at 60×60cm spacing','Full sun; stake at 30cm height','Drip irrigation; avoid waterlogging'],
+          si:['60×60cm, හිරු','30cm දී ලී','ජලය ටිකා'],ta:['60×60cm, வெய்யில்','கம்பு','சொட்டு நீர்']},
+    fert:{en:['Basal: compost + RP at planting','Week 3: NPK 15-15-15 foliar','Fruit stage: KNO3 spray'],
+          si:['ශාකාරෝ: කොම්+RP','සති 3: NPK','ගෙඩිය: KNO3'],ta:['உரம் + RP','3 வாரம்: NPK','காய்: KNO3']},
+    pest:{en:['Thrips: Spinosad 0.5ml/L','Botrytis grey mould: Iprodione','Phytophthora: improve drainage + Metalaxyl'],
+           si:['Thrips: Spinosad','Botrytis: Iprodione','Phytoph: Metalaxyl']},
+    harvest:{en:['90–100 days; harvest at green, yellow or red stage','Harvest every 7–10 days','Cold-chain: store at 7–10°C'],
+             si:['දින 90–100','දින 7–10','7–10°C cold chain']}},
+  corn:{
+    grow:{en:['Sandy loam, pH 6–6.8; warm climate','Sow 3cm deep, 30×75cm spacing','Water at tasseling and silking critical stages'],
+          si:['pH 6–6.8, 30×75cm','Tassel+Silk ජලය'],ta:['pH 6–6.8, 30×75cm','Tassel நேரம் நீர்']},
+    fert:{en:['Basal: compost + RP at planting','Week 3 (knee-high): Urea 2kg per 10m','Week 6 (tasseling): Urea 1kg side-dress'],
+          si:['ශාකාරෝ: කොම්+RP','සති 3: Urea 2kg','සති 6: Urea top'],ta:['உரம் + RP','3 வாரம்: யூரியா','6 வாரம்: யூரியா']},
+    pest:{en:['Fall armyworm: Emamectin benzoate 0.5g/L','Stem borer: Carbofuran granules at whorl','Downy mildew: Metalaxyl seed treatment'],
+           si:['FAW: Emamectin','Stem borer: Carbo','Downy: Metalaxyl']},
+    harvest:{en:['90–95 days; milky stage for fresh market','Peel back husk to check – silk dry, kernels full','Harvest within 1 day of optimum stage'],
+             si:['දින 90–95, Milky','Husk ගලවා','ඉක්මනින් නෙළීම']}},
+  onion:{
+    grow:{en:['Dry zone, pH 6–7; plant sets or transplant seedlings','30×10cm spacing on raised beds','Reduce water 2 weeks before harvest to firm bulbs'],
+          si:['Dry zone, 30×10cm','Harvest 2 සති ජලය↓'],ta:['Dry zone, 30×10cm','அறுவடை 2 வாரம் நீர் குறை']},
+    fert:{en:['Basal: compost + RP + potash/perch','Week 3: Urea 1kg per 10m','Week 6: MOP 0.5kg foliar KNO3'],
+          si:['ශාකාරෝ: කොම්+RP+K','සති 3: Urea','සති 6: MOP'],ta:['உரம் + RP + K','3 வாரம்: யூரியா','6 வாரம்: MOP']},
+    pest:{en:['Thrips: Dimethoate spray at seedling stage','Purple blotch: Mancozeb+Iprodione','Basal rot: use clean transplants'],
+           si:['Thrips: Dimethoate','Purple blotch: Mancozeb','Rot: සාф']},
+    harvest:{en:['120 days; tops fall over and dry','Cure in shade 7–10 days after harvest','Store at 25–30°C, low humidity, good ventilation'],
+             si:['දින 120, Top efall','Cure සති 1','25–30°C, Dry']}},
+  gotukola:{
+    grow:{en:['Moist soil near water; shade or partial sun','Plant runners 30×30cm spacing','Keep moist; harvest regularly to promote growth'],
+          si:['තෙත් පස, 30×30cm','ජලය රකින්න'],ta:['ஈர மண், 30×30cm','ஈரமாக வைக்கவும்']},
+    fert:{en:['Minimal feeding; compost mulch every 6 weeks','Light Urea spray if yellowing','Organic preferred; avoid excess N'],
+          si:['කොම්පෝ mulch','Urea Spray','Organic ගොවිතැන'],ta:['உரம் mulch','யூரியா தெளிப்பு','இயற்கை உரம்']},
+    pest:{en:['Aphids: neem oil 5ml/L','Rust: improve air circulation','Slugs: iron phosphate bait'],
+           si:['Aphids: නීම්','Rust: Air','Slugs: bait']},
+    harvest:{en:['60 days to first harvest; then every 3–4 weeks','Cut 5cm above ground, leaving growing points','Wash, bunch and market within 24 hours'],
+             si:['දින 60, සති 3–4','5cm ඉහළ කපිමු','දිනෙකින් වෙළඳපොළ']}},
+  mukunuwenna:{
+    grow:{en:['Moist lowland; shade tolerant green','Plant cuttings 15×15cm in prepared beds','Keep moist; grows fast in humid conditions'],
+          si:['15×15cm, ජලය','Humid ශීඝ්‍ර'],ta:['15×15cm','ஈரமான நிலை']},
+    fert:{en:['Compost mulch at planting','Light Urea spray at 3 weeks','Organic practice recommended'],
+          si:['කොම් Mulch','සති 3: Urea','Organic'],ta:['உரம் mulch','3 வாரம்: யூரியா','இயற்கை']},
+    pest:{en:['Minimal pest issues','Aphids: neem spray if heavy infestation','Avoid standing water to prevent root rot'],
+           si:['Pest අඩු','Aphids: නීම්','ජලය ගොඩ නෑ']},
+    harvest:{en:['40–45 days; harvest tender tops','Cut stems leaving 5cm for regrowth','Harvest every 2–3 weeks repeatedly'],
+             si:['දින 40–45, Tender top','5cm ඉහළ','සති 2–3 ×']}},
+  ash_plantain:{
+    grow:{en:['Lowland warm climate; plant suckers in prepared holes','3×3m spacing; mound soil at base','Irrigate weekly first 3 months; then fortnightly'],
+          si:['Sucker 3×3m','සති 1 ජලය ×3m','සති 2 ජලය'],ta:['3×3m Sucker','ஆரம்பம் வாரம் நீர்','2 வார நீர்']},
+    fert:{en:['At planting: compost 10kg per hole','Month 2: Urea 150g per plant','Month 4: MOP 200g + Urea 150g per plant'],
+          si:['ශාකාරෝ: කොම් 10kg','මාස 2: Urea 150g','මාස 4: MOP+Urea'],ta:['10kg உரம்','மாதம் 2: யூரியா','மாதம் 4: MOP']},
+    pest:{en:['Panama wilt: plant disease-free suckers','Sigatoka leaf spot: Propiconazole spray','Nematodes: crop rotation, clean planting material'],
+           si:['Panama: Resistant','Sigatoka: Propicon','Nematode: ෙවනස්']},
+    harvest:{en:['9–12 months (300 days); harvest when fingers fill out','Cut bunch with long handle machete','Ripen in cool shade; store up to 2 weeks'],
+             si:['දින 300, Finger full','Machete කාපිමු','සිසිල් ගබඩා']}},
+  waterspinach:{
+    grow:{en:['Flooded or moist beds; lowland warm climate','Plant cuttings 20×20cm in wet soil','Keep flooded or constantly moist'],
+          si:['20×20cm, ජලය','Flooded ගොවිතැන'],ta:['20×20cm','ஈர நிலம்']},
+    fert:{en:['Compost 50kg per bed at planting','Urea 0.5kg per 10m at week 2','Minimal feeding; grows vigorously'],
+          si:['කොම් 50kg','සති 2: Urea 0.5kg','Minimal'],ta:['50kg உரம்','2 வாரம்: யூரியா','குறைந்த உரம்']},
+    pest:{en:['Rust: air circulation, avoid overhead irrigation','Aphids: neem spray','Slugs: hand-remove or iron phosphate bait'],
+           si:['Rust: Air','Aphids: නීම්','Slugs: remove']},
+    harvest:{en:['30 days; harvest tender tips 15–20cm','Cut leaving 5cm for rapid regrowth','Harvest every 2 weeks repeatedly for 6–8 months'],
+             si:['දින 30, Tip 15–20cm','5cm ඉහළ','සති 2 ×6–8m']}},
+};
+
+/* ════════════════════════════════════════════════
+   REACT COMPONENTS (htm — no Babel/eval needed)
+════════════════════════════════════════════════ */
+
+/* ── Toast Notification ── */
+function Toast({msg,onDone}){
+  useEffect(()=>{const id=setTimeout(onDone,2800);return()=>clearTimeout(id);},[]);
+  return html`<div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-green-700 text-white px-5 py-3 rounded-xl shadow-xl z-50 text-sm font-medium animate-bounce">${msg}</div>`;
+}
+
+/* ── Language Select Screen ── */
+function LanguageSelect({onSelect}){
+  return html`
+    <div className="min-h-screen bg-gradient-to-br from-green-700 via-green-600 to-emerald-800 flex flex-col items-center justify-center p-6">
+      <div className="text-6xl mb-6">🌾</div>
+      <h1 className="text-white text-3xl font-bold mb-2 text-center">AgriPulse SL</h1>
+      <p className="text-green-200 mb-10 text-center">Smart Agricultural Platform</p>
+      <div className="flex flex-col gap-4 w-full max-w-xs">
+        ${[['en','English','ඉංග්‍රීසි'],['si','සිංහල','Sinhala'],['ta','தமிழ்','Tamil']].map(([l,main,sub])=>html`
+          <button key=${l} onClick=${()=>onSelect(l)}
+            className="bg-white hover:bg-green-50 text-green-800 font-semibold py-4 px-6 rounded-2xl shadow-lg transition-all hover:scale-105 flex justify-between items-center">
+            <span className="text-2xl font-bold">${main}</span>
+            <span className="text-green-500 text-sm">${sub}</span>
+          </button>
+        `)}
+      </div>
+    </div>
+  `;
+}
+
+/* ── Auth Screen ── */
+function AuthScreen({lang,onLogin}){
+  const [mode,setMode]=useState('login');
+  const [form,setForm]=useState({username:'',password:'',name:'',district:'Welimada',role:'farmer',buyerType:'center',center:'dambulla'});
+  const [err,setErr]=useState('');
+  const districts=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Polonnaruwa','Colombo','Gampaha','Kalutara','Galle','Matara','Hambantota','Ratnapura','Vavuniya','Jaffna','Ampara','Batticaloa','Trincomalee','Kilinochchi'];
+
+  const doLogin=()=>{
+    if(form.username==='admin_sl'&&form.password==='admin123'){onLogin({id:'admin',role:'admin',name:'Admin'});return;}
+    const users=LS.get('ap3_users')||[];
+    const u=users.find(u=>u.username===form.username&&u.password===form.password);
+    if(u){onLogin(u);}else setErr('Invalid username or password');
+  };
+  const doReg=()=>{
+    if(!form.username||!form.password||!form.name){setErr('All fields required');return;}
+    const users=LS.get('ap3_users')||[];
+    if(users.find(u=>u.username===form.username)){setErr('Username already taken');return;}
+    const nu={id:'u'+Date.now(),username:form.username,password:form.password,name:form.name,
+      district:form.district,role:form.role,buyerType:form.role==='buyer'?form.buyerType:'',
+      center:form.role==='buyer'&&form.buyerType==='center'?form.center:'',
+      phone:'07'+Math.floor(10000000+Math.random()*89999999)};
+    LS.set('ap3_users',[...users,nu]);
+    onLogin(nu);
+  };
+  const f=k=>e=>setForm(p=>({...p,[k]:e.target.value}));
+  const inp="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white";
+  return html`
+    <div className="min-h-screen bg-gradient-to-br from-green-700 to-emerald-800 flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8 fade">
+        <div className="text-center mb-8">
+          <div className="text-5xl mb-3">🌾</div>
+          <h2 className="text-2xl font-bold text-gray-800">${t(lang,mode==='login'?'loginTitle':'regTitle')}</h2>
+        </div>
+        ${mode==='login'&&html`
+          <div className="bg-green-50 border border-green-200 rounded-xl p-3 mb-5 text-xs text-green-800">
+            <strong>${t(lang,'demo')}:</strong> farmer1 / 123  |  center_buyer1 / 123  |  ext_buyer1 / 123
+          </div>
+        `}
+        ${err&&html`<p className="text-red-500 text-sm mb-3 text-center">${err}</p>`}
+        <div className="space-y-3">
+          <input className=${inp} placeholder=${t(lang,'username')} value=${form.username} onChange=${f('username')}/>
+          <input className=${inp} type="password" placeholder=${t(lang,'password')} value=${form.password} onChange=${f('password')}
+            onKeyDown=${e=>e.key==='Enter'&&mode==='login'&&doLogin()}/>
+          ${mode==='register'&&html`<div className="space-y-3">
+            <input className=${inp} placeholder=${t(lang,'fullName')} value=${form.name} onChange=${f('name')}/>
+            <select className=${inp} value=${form.district} onChange=${f('district')}>
+              ${districts.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}
+            </select>
+            <div className="flex gap-3">
+              ${['farmer','buyer'].map(r=>html`
+                <label key=${r} className=${'flex-1 flex items-center gap-2 border rounded-xl p-3 cursor-pointer transition-all '+(form.role===r?'border-green-500 bg-green-50':'border-gray-200')}>
+                  <input type="radio" name="role" value=${r} checked=${form.role===r} onChange=${f('role')} className="accent-green-600"/>
+                  <span className="text-sm font-medium">${t(lang,r)}</span>
+                </label>
+              `)}
+            </div>
+            ${form.role==='buyer'&&html`<div className="space-y-2">
+              <div className="bg-blue-50 rounded-xl p-3">
+                <p className="text-xs font-semibold text-blue-700 mb-2">${t(lang,'buyerTypeQ')}</p>
+                ${[['center',t(lang,'centerBuyer')],['external',t(lang,'extBuyer')]].map(([v,label])=>html`
+                  <label key=${v} className=${'flex gap-2 items-start mb-2 cursor-pointer p-2 rounded-lg '+(form.buyerType===v?'bg-blue-100':'')}>
+                    <input type="radio" name="bt" value=${v} checked=${form.buyerType===v} onChange=${f('buyerType')} className="accent-blue-600 mt-0.5"/>
+                    <span className="text-xs">${label}</span>
+                  </label>
+                `)}
+              </div>
+              ${form.buyerType==='center'&&html`
+                <select className=${inp} value=${form.center} onChange=${f('center')}>
+                  ${CENTERS.map(c=>html`<option key=${c.id} value=${c.id}>${c.name[lang]||c.name.en}</option>`)}
+                </select>
+              `}
+            </div>`}
+          </div>`}
+        </div>
+        <button onClick=${mode==='login'?doLogin:doReg}
+          className="w-full mt-5 bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl transition-all hover:scale-105">
+          ${t(lang,mode==='login'?'loginBtn':'regBtn')}
+        </button>
+        <p className="text-center text-sm text-gray-500 mt-4 cursor-pointer hover:text-green-600"
+          onClick=${()=>{setMode(m=>m==='login'?'register':'login');setErr('');}}>
+          ${t(lang,mode==='login'?'noAcc':'hasAcc')}
+        </p>
+      </div>
+    </div>
+  `;
+}
+
+/* ── Global Navigation ── */
+function GlobalNav({lang,setLang,user,onLogout}){
+  const [showL,setShowL]=useState(false);
+  const roleColor=user.role==='farmer'?'bg-green-100 text-green-700':user.role==='buyer'?'bg-blue-100 text-blue-700':'bg-purple-100 text-purple-700';
+  return html`
+    <nav className="bg-white border-b border-gray-100 shadow-sm sticky top-0 z-30">
+      <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="text-xl">🌾</span>
+          <span className="font-bold text-green-700 text-sm hidden sm:block">AgriPulse SL</span>
+          <span className=${'text-xs px-2 py-1 rounded-full font-medium '+roleColor}>
+            ${user.name.split(' ')[0]}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <button onClick=${()=>setShowL(v=>!v)} className="text-xs border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50">
+              ${lang==='si'?'සිං':lang==='ta'?'தமிழ்':'EN'} ▾
+            </button>
+            ${showL&&html`<div className="absolute right-0 top-9 bg-white border rounded-xl shadow-lg z-50 overflow-hidden">
+              ${[['en','English'],['si','සිංහල'],['ta','தமிழ்']].map(([l,name])=>html`
+                <button key=${l} className=${'block w-full text-left px-4 py-2 text-sm hover:bg-green-50 '+(lang===l?'text-green-600 font-medium':'')}
+                  onClick=${()=>{setLang(l);setShowL(false);}}>${name}</button>
+              `)}
+            </div>`}
+          </div>
+          <button onClick=${onLogout} className="text-xs text-gray-500 hover:text-red-500 px-2 py-1.5">${t(lang,'logout')}</button>
+        </div>
+      </div>
+    </nav>
+  `;
+}
+
+/* ── Chat Modal ── */
+function ChatModal({adId,adTitle,currentUser,onClose}){
+  const [msgs,setMsgs]=useState(()=>LS.get(`ap3_chat_${adId}`)||[]);
+  const [input,setInput]=useState('');
+  const bottom=useRef();
+  useEffect(()=>bottom.current&&bottom.current.scrollIntoView({behavior:'smooth'}),[msgs]);
+  const send=()=>{
+    if(!input.trim()) return;
+    const m={id:Date.now(),from:currentUser.name,fromId:currentUser.id,text:input.trim(),time:new Date().toLocaleTimeString('en-LK',{hour:'2-digit',minute:'2-digit'})};
+    const updated=[...msgs,m];
+    LS.set(`ap3_chat_${adId}`,updated);
+    setMsgs(updated);
+    setInput('');
+  };
+  return html`
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center">
+      <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl max-h-[75vh] flex flex-col">
+        <div className="flex justify-between items-center p-4 border-b">
+          <div><h3 className="font-bold text-gray-800">💬 Chat</h3><p className="text-xs text-gray-400">${adTitle}</p></div>
+          <button onClick=${onClose} className="text-2xl text-gray-300 hover:text-gray-600">✕</button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          ${msgs.length===0&&html`<p className="text-center text-gray-400 text-sm py-8">Start negotiating price...</p>`}
+          ${msgs.map(m=>html`
+            <div key=${m.id} className=${'flex '+(m.fromId===currentUser.id?'justify-end':'justify-start')}>
+              <div className=${'max-w-xs px-3 py-2 text-sm '+(m.fromId===currentUser.id?'chat-me':'chat-them')}>
+                <p className="text-xs opacity-60 mb-0.5">${m.from}</p>
+                <p>${m.text}</p>
+                <p className="text-xs opacity-50 mt-1 text-right">${m.time}</p>
+              </div>
+            </div>
+          `)}
+          <div ref=${bottom}/>
+        </div>
+        <div className="p-4 border-t flex gap-2">
+          <input value=${input} onChange=${e=>setInput(e.target.value)} onKeyDown=${e=>e.key==='Enter'&&send()}
+            placeholder="Type message / offer..." className="flex-1 border rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"/>
+          <button onClick=${send} className="bg-green-600 text-white rounded-full px-4 py-2 text-sm font-medium hover:bg-green-700">Send</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ── Call Modal ── */
+function CallModal({farmer,onClose}){
+  return html`
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center">
+      <div className="bg-white rounded-3xl p-8 max-w-xs w-full text-center shadow-2xl">
+        <div className="text-6xl mb-4">📞</div>
+        <h3 className="text-xl font-bold text-gray-800 mb-1">${farmer.name}</h3>
+        <p className="text-gray-400 text-sm mb-2">${farmer.district}</p>
+        <a href=${'tel:'+(farmer.phone||'0712345678')}
+          className="block bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-2xl mb-3 transition">
+          📞 ${farmer.phone||'071 234 5678'}
+        </a>
+        <button onClick=${onClose} className="w-full bg-gray-100 text-gray-700 py-3 rounded-2xl hover:bg-gray-200">Cancel</button>
+      </div>
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   FARMER PORTAL — Tab 1: My Crops & Harvest
+═══════════════════════════════════════════════════ */
+function FarmerCrops({lang,user,toast}){
+  const [crops,setCrops]=useState(()=>LS.get(`ap3_crops_${user.id}`)||[]);
+  const [form,setForm]=useState({crop:'carrot',acres:'',planted:new Date().toISOString().split('T')[0],note:''});
+  const [lossForm,setLossForm]=useState({});
+  const [showAdd,setShowAdd]=useState(false);
+  const save=c=>{LS.set(`ap3_crops_${user.id}`,c);setCrops(c);};
+  const addCrop=()=>{
+    if(!form.acres) return;
+    const nc={id:'c'+Date.now(),crop:form.crop,acres:parseFloat(form.acres),planted:form.planted,lossPercent:0,note:form.note};
+    save([...crops,nc]);toast(t(lang,'cropAdded'));setShowAdd(false);setForm({crop:'carrot',acres:'',planted:new Date().toISOString().split('T')[0],note:''});
+  };
+  const removeCrop=id=>save(crops.filter(c=>c.id!==id));
+  const updateLoss=id=>{
+    const pct=parseFloat(lossForm[id])||0;
+    save(crops.map(c=>c.id===id?{...c,lossPercent:Math.min(100,pct)}:c));
+    toast(t(lang,'lossUpdated'));setLossForm(p=>({...p,[id]:''}));
+  };
+  const getDays=(planted,cropKey)=>{
+    const harvest=new Date(planted);harvest.setDate(harvest.getDate()+(CROPS[cropKey]?.days||90));
+    return Math.ceil((harvest-new Date())/86400000);
+  };
+  const inp="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
+  return html`
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-bold text-gray-800">🌱 ${t(lang,'yourCrops')}</h2>
+        <button onClick=${()=>setShowAdd(v=>!v)} className="bg-green-600 text-white text-sm px-4 py-2 rounded-xl hover:bg-green-700">
+          + ${t(lang,'addCrop')}
+        </button>
+      </div>
+      ${showAdd&&html`
+        <div className="bg-green-50 border border-green-200 rounded-2xl p-4 fade space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <select className=${inp+' col-span-2'} value=${form.crop} onChange=${e=>setForm(p=>({...p,crop:e.target.value}))}>
+              ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+            </select>
+            <input className=${inp} type="number" placeholder="Acres" value=${form.acres} onChange=${e=>setForm(p=>({...p,acres:e.target.value}))} min="0.1" step="0.1"/>
+            <input className=${inp} type="date" value=${form.planted} onChange=${e=>setForm(p=>({...p,planted:e.target.value}))}/>
+            <input className=${inp+' col-span-2'} placeholder="Note (optional)" value=${form.note} onChange=${e=>setForm(p=>({...p,note:e.target.value}))}/>
+          </div>
+          <div className="flex gap-2">
+            <button onClick=${addCrop} className="bg-green-600 text-white text-sm px-5 py-2 rounded-xl hover:bg-green-700">Save</button>
+            <button onClick=${()=>setShowAdd(false)} className="text-gray-500 text-sm px-4 py-2 rounded-xl bg-gray-100">Cancel</button>
+          </div>
+        </div>
+      `}
+      ${crops.length===0&&html`<p className="text-center text-gray-400 py-10">${t(lang,'noCrops')}</p>`}
+      ${crops.map(c=>{
+        const cr=CROPS[c.crop];const days=getDays(c.planted,c.crop);
+        const effYield=Math.round(cr.yield*c.acres*(1-c.lossPercent/100));
+        return html`
+          <div key=${c.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 fade">
+            <div className="flex justify-between items-start mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-3xl">${cr.emoji}</span>
+                <div>
+                  <h3 className="font-bold text-gray-800">${cr.name[lang]||cr.name.en}</h3>
+                  <p className="text-xs text-gray-400">${c.acres} acres · Planted ${c.planted}</p>
+                </div>
+              </div>
+              <button onClick=${()=>removeCrop(c.id)} className="text-gray-300 hover:text-red-400 text-lg">✕</button>
+            </div>
+            <div className="grid grid-cols-3 gap-2 mb-3">
+              <div className="bg-green-50 rounded-xl p-2 text-center">
+                <p className="text-xs text-gray-500">${days>0?t(lang,'daysLeft'):t(lang,'harvestReady')}</p>
+                <p className="font-bold text-green-700 text-lg">${days>0?days:'✓'}</p>
+              </div>
+              <div className="bg-blue-50 rounded-xl p-2 text-center">
+                <p className="text-xs text-gray-500">Est. Yield (kg)</p>
+                <p className="font-bold text-blue-700 text-lg">${effYield.toLocaleString()}</p>
+              </div>
+              <div className=${`rounded-xl p-2 text-center ${c.lossPercent>0?'bg-red-50':'bg-gray-50'}`}>
+                <p className="text-xs text-gray-500">Loss %</p>
+                <p className=${`font-bold text-lg ${c.lossPercent>0?'text-red-600':'text-gray-400'}`}>${c.lossPercent}%</p>
+              </div>
+            </div>
+            <div className="bg-orange-50 rounded-xl p-3 flex gap-2 items-center">
+              <input type="number" min="0" max="100"
+                className="flex-1 border border-orange-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                placeholder=${t(lang,'cropLossPct')}
+                value=${lossForm[c.id]||''} onChange=${e=>setLossForm(p=>({...p,[c.id]:e.target.value}))}/>
+              <button onClick=${()=>updateLoss(c.id)} className="bg-orange-500 text-white text-xs px-3 py-2 rounded-lg hover:bg-orange-600">
+                ${t(lang,'updateLoss')}
+              </button>
+            </div>
+          </div>
+        `;
+      })}
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   FARMER PORTAL — Tab 2: Pre-Market Ads & Negotiation
+═══════════════════════════════════════════════════ */
+function FarmerAds({lang,user,toast}){
+  const [ads,setAds]=useState(()=>LS.get('ap3_ads')||[]);
+  const myAds=ads.filter(a=>a.farmerId===user.id);
+  const [form,setForm]=useState({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:''});
+  const [showForm,setShowForm]=useState(false);
+  const [chat,setChat]=useState(null);
+  const [call,setCall]=useState(null);
+  const inp="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 w-full";
+  const postAd=()=>{
+    if(!form.qty||!form.askPrice||!form.harvestDate) return;
+    const ad={id:'ad'+Date.now(),farmerId:user.id,farmerName:user.name,farmerDistrict:user.district,farmerPhone:user.phone,
+      crop:form.crop,qty:parseInt(form.qty),askPrice:parseInt(form.askPrice),harvestDate:form.harvestDate,note:form.note,posted:Date.now()};
+    const updated=[...ads,ad];LS.set('ap3_ads',updated);setAds(updated);
+    toast(t(lang,'adPosted'));setShowForm(false);setForm({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:''});
+  };
+  const removeAd=id=>{const updated=ads.filter(a=>a.id!==id);LS.set('ap3_ads',updated);setAds(updated);};
+  const getMsgs=id=>(LS.get(`ap3_chat_${id}`)||[]);
+  return html`
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      ${chat&&html`<${ChatModal} adId=${chat.id} adTitle=${CROPS[chat.crop]?.emoji+' '+(CROPS[chat.crop]?.name[lang]||chat.crop)+' — '+chat.qty+'kg'} currentUser=${user} onClose=${()=>setChat(null)}/>`}
+      ${call&&html`<${CallModal} farmer=${{name:call.farmerName,district:call.farmerDistrict,phone:call.farmerPhone}} onClose=${()=>setCall(null)}/>`}
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-bold text-gray-800">📢 ${t(lang,'myAds')}</h2>
+        <button onClick=${()=>setShowForm(v=>!v)} className="bg-green-600 text-white text-sm px-4 py-2 rounded-xl hover:bg-green-700">
+          + ${t(lang,'postAd')}
+        </button>
+      </div>
+      ${showForm&&html`
+        <div className="bg-green-50 border border-green-200 rounded-2xl p-4 fade space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <select className=${inp+' col-span-2'} value=${form.crop} onChange=${e=>setForm(p=>({...p,crop:e.target.value}))}>
+              ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+            </select>
+            <input className=${inp} type="number" placeholder=${t(lang,'qty')} value=${form.qty} onChange=${e=>setForm(p=>({...p,qty:e.target.value}))}/>
+            <input className=${inp} type="number" placeholder=${t(lang,'askPrice')} value=${form.askPrice} onChange=${e=>setForm(p=>({...p,askPrice:e.target.value}))}/>
+            <input className=${inp+' col-span-2'} type="date" value=${form.harvestDate} onChange=${e=>setForm(p=>({...p,harvestDate:e.target.value}))}/>
+            <input className=${inp+' col-span-2'} placeholder="Note / quality details" value=${form.note} onChange=${e=>setForm(p=>({...p,note:e.target.value}))}/>
+          </div>
+          <div className="flex gap-2">
+            <button onClick=${postAd} className="bg-green-600 text-white text-sm px-5 py-2 rounded-xl hover:bg-green-700">${t(lang,'postAd')}</button>
+            <button onClick=${()=>setShowForm(false)} className="text-gray-500 text-sm px-4 py-2 rounded-xl bg-gray-100">Cancel</button>
+          </div>
+        </div>
+      `}
+      ${myAds.length===0&&html`<p className="text-center text-gray-400 py-10">${t(lang,'noAds')}</p>`}
+      ${myAds.map(ad=>{
+        const cr=CROPS[ad.crop];const msgCount=getMsgs(ad.id).length;
+        return html`
+          <div key=${ad.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 fade">
+            <div className="flex justify-between items-start mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-3xl">${cr?.emoji}</span>
+                <div>
+                  <h3 className="font-bold text-gray-800">${cr?.name[lang]||ad.crop}</h3>
+                  <p className="text-xs text-gray-400">Harvest: ${ad.harvestDate}</p>
+                </div>
+              </div>
+              <button onClick=${()=>removeAd(ad.id)} className="text-gray-300 hover:text-red-400 text-lg">✕</button>
+            </div>
+            <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+              <div className="bg-blue-50 rounded-xl p-2"><p className="text-xs text-gray-400">Quantity</p><p className="font-bold text-blue-700">${ad.qty}kg</p></div>
+              <div className="bg-green-50 rounded-xl p-2"><p className="text-xs text-gray-400">Ask Price</p><p className="font-bold text-green-700">Rs ${ad.askPrice}/kg</p></div>
+              <div className="bg-orange-50 rounded-xl p-2"><p className="text-xs text-gray-400">Inquiries</p><p className="font-bold text-orange-600">${msgCount}</p></div>
+            </div>
+            ${ad.note&&html`<p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2 mb-3">${ad.note}</p>`}
+            <button onClick=${()=>setChat(ad)} className="w-full bg-green-600 text-white text-sm py-2 rounded-xl hover:bg-green-700">
+              💬 ${t(lang,'chat')} ${msgCount>0?'('+msgCount+')':''}
+            </button>
+          </div>
+        `;
+      })}
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   FARMER PORTAL — Tab 3: Cultivation Guide
+═══════════════════════════════════════════════════ */
+function FarmerGuide({lang}){
+  const [sel,setSel]=useState(null);
+  const [sec,setSec]=useState('grow');
+  const sections=[['grow',t(lang,'section_grow'),'🌱'],['fert',t(lang,'section_fert'),'💊'],['pest',t(lang,'section_pest'),'🛡️'],['harvest',t(lang,'section_harvest'),'🌾']];
+  const L=lang==='si'?'si':lang==='ta'?'ta':'en';
+  return html`
+    <div className="p-4 max-w-2xl mx-auto">
+      ${!sel?html`
+        <div>
+          <h2 className="text-lg font-bold text-gray-800 mb-4">📚 ${t(lang,'tabGuide')}</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            ${Object.entries(CROPS).map(([k,cr])=>html`
+              <button key=${k} onClick=${()=>{setSel(k);setSec('grow');}}
+                className="bg-white border border-gray-100 rounded-2xl p-4 text-center hover:border-green-400 hover:shadow-md transition-all fade">
+                <div className="text-3xl mb-2">${cr.emoji}</div>
+                <div className="text-sm font-semibold text-gray-700">${cr.name[L]||cr.name.en}</div>
+                <div className="text-xs text-gray-400 mt-1">${cr.days}d · ${cr.zone}</div>
+              </button>
+            `)}
+          </div>
+        </div>
+      `:html`
+        <div className="fade">
+          <div className="flex items-center gap-3 mb-4">
+            <button onClick=${()=>setSel(null)} className="bg-gray-100 hover:bg-gray-200 rounded-xl px-3 py-2 text-sm">← Back</button>
+            <span className="text-2xl">${CROPS[sel].emoji}</span>
+            <h2 className="text-xl font-bold text-gray-800">${CROPS[sel].name[L]||CROPS[sel].name.en}</h2>
+          </div>
+          <div className="bg-white rounded-2xl border border-gray-100 p-3 mb-4">
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="bg-green-50 rounded-xl p-2"><p className="text-gray-400">Days to Harvest</p><p className="font-bold text-green-700">${CROPS[sel].days} days</p></div>
+              <div className="bg-blue-50 rounded-xl p-2"><p className="text-gray-400">Yield/Acre</p><p className="font-bold text-blue-700">${CROPS[sel].yield.toLocaleString()}kg</p></div>
+              <div className="bg-orange-50 rounded-xl p-2"><p className="text-gray-400">Zone</p><p className="font-bold text-orange-700 text-xs">${CROPS[sel].zone}</p></div>
+            </div>
+          </div>
+          <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
+            ${sections.map(([s,label,icon])=>html`
+              <button key=${s} onClick=${()=>setSec(s)}
+                className=${'flex-shrink-0 text-xs px-3 py-2 rounded-xl font-medium transition-all '+(sec===s?'bg-green-600 text-white':'bg-white border border-gray-200 text-gray-600 hover:border-green-400')}>
+                ${icon} ${label}
+              </button>
+            `)}
+          </div>
+          <div className="bg-white rounded-2xl border border-gray-100 p-4">
+            ${(GD[sel]?.[sec]?.[L]||GD[sel]?.[sec]?.en||[]).map((item,i)=>html`
+              <div key=${i} className="flex gap-3 items-start mb-3 last:mb-0">
+                <span className="text-green-500 font-bold text-sm mt-0.5">✓</span>
+                <p className="text-sm text-gray-700 leading-relaxed">${item}</p>
+              </div>
+            `)}
+            ${(!GD[sel]||!GD[sel][sec])&&html`
+              <p className="text-gray-400 text-sm text-center py-4">Guide content loading...</p>
+            `}
+          </div>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   FARMER PORTAL — Tab 4: Weather & AI Advisory
+═══════════════════════════════════════════════════ */
+function FarmerWeather({lang,user}){
+  const [district,setDistrict]=useState(user.district||'Welimada');
+  const [weather,setWeather]=useState(null);
+  const [loading,setLoading]=useState(false);
+  const [err,setErr]=useState('');
+  const FALLBACK={
+    daily:{time:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+      temperature_2m_max:[26,25,27,24,23,25,26],temperature_2m_min:[15,14,16,13,12,14,15],
+      precipitation_sum:[2,8,15,5,0,3,12]}
+  };
+  const fetchWeather=async(d)=>{
+    setLoading(true);setErr('');
+    const coords=DIST_COORDS[d]||{lat:7.874,lng:80.651};
+    try{
+      const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lng}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Asia%2FColombo&forecast_days=7`);
+      if(!r.ok) throw new Error('API error');
+      const data=await r.json();
+      setWeather(data);
+    }catch(e){setWeather(FALLBACK);setErr('Using cached forecast');}
+    setLoading(false);
+  };
+  useEffect(()=>{fetchWeather(district);},[district]);
+
+  const getAdvice=(data)=>{
+    if(!data?.daily) return [];
+    const maxRain=Math.max(...data.daily.precipitation_sum);
+    const avgMax=data.daily.temperature_2m_max.reduce((a,b)=>a+b,0)/7;
+    const advice=[];
+    if(maxRain>20) advice.push({risk:'high',text:lang==='si'?'ඉදිරි දිනවල අධික වර්ෂාව. ජලාපවහනය පරීක්ෂා කරන්න. නව ශාකාරෝපණ ප්‍රමාද කරන්න.':lang==='ta'?'அதிக மழை எதிர்பார்க்கப்படுகிறது. வடிகால் சரிபார்க்கவும். நடவு தவிர்க்கவும்.':'Heavy rainfall ahead. Check drainage. Delay new plantings.'});
+    else if(maxRain>10) advice.push({risk:'mod',text:lang==='si'?'මධ්‍යම වර්ෂාව. ළාකළ ශාකාරෝ දිලිය රෝග නිරීක්ෂා කරන්න.':lang==='ta'?'மிதமான மழை. புதிய நடவுகளை நோய்களுக்காக கண்காணிக்கவும்.':'Moderate rainfall. Watch new plantings for fungal disease.'});
+    else advice.push({risk:'low',text:lang==='si'?'ශාකාරෝ සඳහා හොඳ කාලගුණ. ජලය නිතිපතා.':lang==='ta'?'நடவிற்கு நல்ல வானிலை. வழக்கமான நீர்ப்பாசனம்.':'Good weather for planting. Maintain regular irrigation.'});
+    if(avgMax>33) advice.push({risk:'high',text:lang==='si'?'ඉහළ උෂ්ණත්වය. ශාකාරෝ සෙවනැල්ල ලබා දෙන්න. ජලය ↑':lang==='ta'?'அதிக வெப்பம். நிழல் வழங்கவும். நீர் அதிகரிக்கவும்.':'High heat stress. Provide shade for seedlings. Increase irrigation.'});
+    else if(avgMax<15) advice.push({risk:'mod',text:lang==='si'?'සීතල කාලගුණය. ශ්‍රීතෝෂ්ණ ශාකාරෝ ආවරණය කරන්න.':lang==='ta'?'குளிர் வானிலை. வெப்பமண்டல பயிர்களை மூடுங்கள்.':'Cold conditions. Protect tropical crops with mulch or covers.'});
+    return advice;
+  };
+  const advice=getAdvice(weather);
+  const days=weather?.daily;
+  const riskColor={low:'bg-green-100 text-green-800 border-green-300',mod:'bg-yellow-100 text-yellow-800 border-yellow-300',high:'bg-red-100 text-red-800 border-red-300'};
+  return html`
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      <h2 className="text-lg font-bold text-gray-800">🌤 ${t(lang,'weatherTitle')}</h2>
+      <div className="bg-white rounded-2xl border border-gray-100 p-4">
+        <label className="text-sm font-medium text-gray-600 block mb-2">${t(lang,'selectDist')}</label>
+        <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+          value=${district} onChange=${e=>setDistrict(e.target.value)}>
+          ${Object.keys(DIST_COORDS).map(d=>html`<option key=${d} value=${d}>${d}</option>`)}
+        </select>
+        ${err&&html`<p className="text-xs text-orange-500 mt-1">⚠ ${err}</p>`}
+      </div>
+      ${loading&&html`<div className="text-center py-8 text-gray-400"><div className="text-4xl animate-bounce mb-2">🌦</div><p>Loading weather...</p></div>`}
+      ${!loading&&days&&html`<div>
+        <div className="bg-white rounded-2xl border border-gray-100 p-4">
+          <h3 className="font-semibold text-gray-700 mb-3">📅 ${t(lang,'forecast7')}</h3>
+          <div className="grid grid-cols-7 gap-1">
+            ${days.time.map((d,i)=>{
+              const rain=days.precipitation_sum[i];
+              const maxT=days.temperature_2m_max[i];
+              const minT=days.temperature_2m_min[i];
+              const icon=rain>15?'🌧':rain>5?'🌦':rain>0?'🌤':'☀️';
+              return html`
+                <div key=${i} className="text-center bg-gray-50 rounded-xl p-2">
+                  <p className="text-xs text-gray-400">${typeof d==='string'?d:new Date(d).toLocaleDateString('en-LK',{weekday:'short'})}</p>
+                  <div className="text-xl my-1">${icon}</div>
+                  <p className="text-xs font-bold text-red-500">${maxT}°</p>
+                  <p className="text-xs text-blue-500">${minT}°</p>
+                  <p className="text-xs text-blue-600 mt-1">${rain}mm</p>
+                </div>
+              `;
+            })}
+          </div>
+        </div>
+        ${advice.length>0&&html`
+          <div className="space-y-2 mt-4">
+            <h3 className="font-semibold text-gray-700">🤖 ${t(lang,'aiAdvice')}</h3>
+            ${advice.map((a,i)=>html`
+              <div key=${i} className=${'border rounded-xl p-3 '+riskColor[a.risk]}>
+                <span className="text-xs font-bold mr-2">${a.risk==='high'?t(lang,'highRisk'):a.risk==='mod'?t(lang,'modRisk'):t(lang,'lowRisk')}</span>
+                <span className="text-sm">${a.text}</span>
+              </div>
+            `)}
+          </div>
+        `}
+      </div>`}
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   FARMER PORTAL — Tab 5: National Supply & Forecast
+═══════════════════════════════════════════════════ */
+function FarmerSupply({lang,user}){
+  const [selCrop,setSelCrop]=useState('carrot');
+  const chartRef=useRef();const chartInst=useRef();
+  const prices=LS.get('ap3_prices')||genPrices();
+  const cropPrices=prices[selCrop]||{};
+  const sortedCenters=CENTERS.map(c=>({...c,price:cropPrices[c.id]||0})).sort((a,b)=>b.price-a.price);
+  const avg=Math.round(Object.values(cropPrices).reduce((a,b)=>a+b,0)/CENTERS.length);
+  const trend=Array.from({length:7},(_,i)=>Math.round(avg*(0.92+Math.sin(i*0.9)*0.08+i*0.01)));
+
+  useEffect(()=>{
+    if(!chartRef.current) return;
+    if(chartInst.current) chartInst.current.destroy();
+    chartInst.current=new Chart(chartRef.current,{
+      type:'line',
+      data:{labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],datasets:[{label:`Rs/kg (${CROPS[selCrop]?.name.en||selCrop})`,data:trend,borderColor:'#16a34a',backgroundColor:'rgba(22,163,74,0.1)',fill:true,tension:0.4}]},
+      options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:false,title:{display:true,text:'Rs/kg'}}}}
+    });
+    return()=>{if(chartInst.current){chartInst.current.destroy();chartInst.current=null;}};
+  },[selCrop]);
+
+  const totalSupply=Math.round(CROPS[selCrop]?.yield*120*(0.6+0.2));
+  return html`
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      <h2 className="text-lg font-bold text-gray-800">📊 ${t(lang,'supplyTitle')}</h2>
+      <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white"
+        value=${selCrop} onChange=${e=>setSelCrop(e.target.value)}>
+        ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+      </select>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="bg-green-50 rounded-2xl p-4 text-center">
+          <p className="text-xs text-gray-500 mb-1">${t(lang,'avgPrice')}</p>
+          <p className="text-2xl font-bold text-green-700">Rs ${avg}</p><p className="text-xs text-gray-400">/kg</p>
+        </div>
+        <div className="bg-blue-50 rounded-2xl p-4 text-center">
+          <p className="text-xs text-gray-500 mb-1">${t(lang,'totalSupply')}</p>
+          <p className="text-2xl font-bold text-blue-700">${(totalSupply/1000).toFixed(0)}t</p><p className="text-xs text-gray-400">estimated</p>
+        </div>
+      </div>
+      <div className="bg-white rounded-2xl border border-gray-100 p-4">
+        <h3 className="font-semibold text-gray-700 mb-3">📈 ${t(lang,'priceHistory')}</h3>
+        <canvas ref=${chartRef} height="120"></canvas>
+      </div>
+      <div className="bg-white rounded-2xl border border-gray-100 p-4">
+        <h3 className="font-semibold text-gray-700 mb-3">🏪 ${t(lang,'centerPrices')} — ${CROPS[selCrop]?.name[lang]||selCrop}</h3>
+        <div className="space-y-2">
+          ${sortedCenters.slice(0,8).map((c,i)=>html`
+            <div key=${c.id} className="flex justify-between items-center py-1.5 border-b border-gray-50 last:border-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-gray-400 w-4">${i+1}</span>
+                <span className="text-sm text-gray-700">${c.name[lang]||c.name.en}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="bg-gray-100 rounded-full h-1.5 w-16">
+                  <div className="bg-green-500 h-1.5 rounded-full" style=${{width:(c.price/sortedCenters[0].price*100).toFixed(0)+'%'}}></div>
+                </div>
+                <span className="text-sm font-bold text-green-700">Rs ${c.price}</span>
+              </div>
+            </div>
+          `)}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   FARMER PORTAL — Main Shell
+═══════════════════════════════════════════════════ */
+function FarmerPortal({lang,user,toast}){
+  const [tab,setTab]=useState('crops');
+  const tabs=[['crops',t(lang,'tabCrops'),'🌱'],['ads',t(lang,'tabAds'),'📢'],['guide',t(lang,'tabGuide'),'📚'],['weather',t(lang,'tabWeather'),'🌤'],['supply',t(lang,'tabSupply'),'📊']];
+  return html`
+    <div>
+      <div className="bg-white border-b border-gray-100 overflow-x-auto">
+        <div className="flex gap-0 min-w-max px-2">
+          ${tabs.map(([k,label,icon])=>html`
+            <button key=${k} onClick=${()=>setTab(k)}
+              className=${'flex items-center gap-1.5 px-3 py-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap '+(tab===k?'border-green-600 text-green-700':'border-transparent text-gray-500 hover:text-gray-700')}>
+              ${icon} ${label}
+            </button>
+          `)}
+        </div>
+      </div>
+      <div className="fade">
+        ${tab==='crops'&&html`<${FarmerCrops} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='ads'&&html`<${FarmerAds} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='guide'&&html`<${FarmerGuide} lang=${lang}/>`}
+        ${tab==='weather'&&html`<${FarmerWeather} lang=${lang} user=${user}/>`}
+        ${tab==='supply'&&html`<${FarmerSupply} lang=${lang} user=${user}/>`}
+      </div>
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   BUYER PORTAL — Tab 1: Marketplace
+═══════════════════════════════════════════════════ */
+function BuyerMarket({lang,user,toast}){
+  const [ads,setAds]=useState(()=>LS.get('ap3_ads')||[]);
+  const [chat,setChat]=useState(null);
+  const [call,setCall]=useState(null);
+  const [orderModal,setOrderModal]=useState(null);
+  const [oForm,setOForm]=useState({qty:'',offerPrice:'',type:user.buyerType==='center'?'preorder':'pickup',note:''});
+  const isCenter=user.buyerType==='center';
+
+  const submitOrder=()=>{
+    if(!oForm.qty||!oForm.offerPrice) return;
+    const orders=LS.get('ap3_orders')||[];
+    const o={id:'o'+Date.now(),adId:orderModal.id,buyerId:user.id,buyerName:user.name,buyerBiz:user.biz,
+      crop:orderModal.crop,qty:parseInt(oForm.qty),offerPrice:parseInt(oForm.offerPrice),type:oForm.type,
+      note:oForm.note,status:'pending',placed:Date.now()};
+    LS.set('ap3_orders',[...orders,o]);
+    toast(t(lang,'orderPlaced'));setOrderModal(null);setOForm({qty:'',offerPrice:'',type:isCenter?'preorder':'pickup',note:''});
+  };
+  return html`
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      ${chat&&html`<${ChatModal} adId=${chat.id} adTitle=${(CROPS[chat.crop]?.emoji||'')+' '+(CROPS[chat.crop]?.name[lang]||chat.crop)+' — '+chat.farmerName} currentUser=${user} onClose=${()=>setChat(null)}/>`}
+      ${call&&html`<${CallModal} farmer=${{name:call.farmerName,district:call.farmerDistrict,phone:call.farmerPhone}} onClose=${()=>setCall(null)}/>`}
+      ${orderModal&&html`
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 fade">
+            <h3 className="font-bold text-gray-800 mb-4">${CROPS[orderModal.crop]?.emoji} ${t(lang,'orderType')}</h3>
+            <div className="space-y-3">
+              <div className="flex gap-3">
+                <input className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  type="number" placeholder=${t(lang,'qty')+' (kg)'} value=${oForm.qty} onChange=${e=>setOForm(p=>({...p,qty:e.target.value}))}/>
+                <input className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  type="number" placeholder="Offer Rs/kg" value=${oForm.offerPrice} onChange=${e=>setOForm(p=>({...p,offerPrice:e.target.value}))}/>
+              </div>
+              ${!isCenter&&html`
+                <div className="flex gap-3">
+                  ${[['pickup',t(lang,'pickup'),'🚚'],['delivery',t(lang,'deliveryReq'),'📦']].map(([v,label,icon])=>html`
+                    <label key=${v} className=${'flex-1 flex gap-2 items-center border rounded-xl p-3 cursor-pointer '+(oForm.type===v?'border-blue-500 bg-blue-50':'border-gray-200')}>
+                      <input type="radio" name="ot" value=${v} checked=${oForm.type===v} onChange=${e=>setOForm(p=>({...p,type:e.target.value}))} className="accent-blue-600"/>
+                      <span className="text-xs">${icon} ${label}</span>
+                    </label>
+                  `)}
+                </div>
+              `}
+              ${isCenter&&html`<div className="bg-blue-50 rounded-xl p-3 text-xs text-blue-700">📦 ${t(lang,'preOrder')} — ${t(lang,'farmGateNote')}</div>`}
+              <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder=${t(lang,'note')} value=${oForm.note} onChange=${e=>setOForm(p=>({...p,note:e.target.value}))}/>
+              <div className="flex gap-2">
+                <button onClick=${submitOrder} className="flex-1 bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700">${t(lang,'submitOrder')}</button>
+                <button onClick=${()=>setOrderModal(null)} className="bg-gray-100 text-gray-600 px-4 rounded-xl">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `}
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-bold text-gray-800">🌾 ${t(lang,'marketplace')}</h2>
+        <span className=${'text-xs px-2 py-1 rounded-full '+(isCenter?'bg-blue-100 text-blue-700':'bg-purple-100 text-purple-700')}>
+          ${isCenter?'EC Buyer':'External'}
+        </span>
+      </div>
+      ${ads.length===0&&html`<p className="text-center text-gray-400 py-10">${t(lang,'noAds')}</p>`}
+      ${ads.map(ad=>{
+        const cr=CROPS[ad.crop];
+        return html`
+          <div key=${ad.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 fade">
+            <div className="flex justify-between items-start mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-3xl">${cr?.emoji}</span>
+                <div>
+                  <h3 className="font-bold text-gray-800">${cr?.name[lang]||ad.crop}</h3>
+                  <p className="text-xs text-gray-500">👨‍🌾 ${ad.farmerName} · 📍 ${ad.farmerDistrict}</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-gray-400">Harvest</p>
+                <p className="text-sm font-semibold text-green-700">${ad.harvestDate}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+              <div className="bg-green-50 rounded-xl p-2"><p className="text-xs text-gray-400">Ask Price</p><p className="font-bold text-green-700">Rs ${ad.askPrice}/kg</p></div>
+              <div className="bg-blue-50 rounded-xl p-2"><p className="text-xs text-gray-400">Available</p><p className="font-bold text-blue-700">${ad.qty}kg</p></div>
+              <div className="bg-gray-50 rounded-xl p-2"><p className="text-xs text-gray-400">Market</p><p className="font-bold text-gray-600">Rs ${CROPS[ad.crop]?.price}</p></div>
+            </div>
+            ${ad.note&&html`<p className="text-xs text-gray-400 bg-gray-50 rounded-lg px-3 py-1.5 mb-3">${ad.note}</p>`}
+            <div className="flex gap-2">
+              <button onClick=${()=>setChat(ad)} className="flex-1 bg-green-600 text-white text-xs py-2 rounded-xl hover:bg-green-700">💬 ${t(lang,'chat')}</button>
+              <button onClick=${()=>setCall(ad)} className="bg-gray-100 text-gray-700 text-xs px-3 py-2 rounded-xl hover:bg-gray-200">📞 ${t(lang,'call')}</button>
+              <button onClick=${()=>setOrderModal(ad)} className="flex-1 bg-blue-600 text-white text-xs py-2 rounded-xl hover:bg-blue-700">
+                ${isCenter?t(lang,'preOrder'):t(lang,'pickup')}
+              </button>
+            </div>
+          </div>
+        `;
+      })}
+    </div>
+  `;
+}
+
+/* ── Buyer Tab 2: Active Negotiations ── */
+function BuyerNego({lang,user,toast}){
+  const [ads]=useState(()=>LS.get('ap3_ads')||[]);
+  const [orders]=useState(()=>LS.get('ap3_orders')||[]);
+  const myOrders=orders.filter(o=>o.buyerId===user.id);
+  const [chat,setChat]=useState(null);
+  const [call,setCall]=useState(null);
+  return html`
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      ${chat&&html`<${ChatModal} adId=${chat.id} adTitle=${(CROPS[chat.crop]?.emoji||'')+' '+chat.farmerName} currentUser=${user} onClose=${()=>setChat(null)}/>`}
+      ${call&&html`<${CallModal} farmer=${{name:call.farmerName,district:call.farmerDistrict,phone:call.farmerPhone}} onClose=${()=>setCall(null)}/>`}
+      <h2 className="text-lg font-bold text-gray-800">🤝 ${t(lang,'activeNego')}</h2>
+      ${myOrders.length===0&&html`<p className="text-center text-gray-400 py-10">No active negotiations. Place orders from Marketplace.</p>`}
+      ${myOrders.map(o=>{
+        const ad=ads.find(a=>a.id===o.adId)||{farmerName:'Farmer',farmerDistrict:'',farmerPhone:'',crop:o.crop};
+        const cr=CROPS[o.crop];const msgs=LS.get(`ap3_chat_${o.adId}`)||[];
+        return html`
+          <div key=${o.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 fade">
+            <div className="flex justify-between items-start mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-2xl">${cr?.emoji}</span>
+                <div>
+                  <h3 className="font-semibold text-gray-800">${cr?.name[lang]||o.crop}</h3>
+                  <p className="text-xs text-gray-400">👨‍🌾 ${ad.farmerName} · ${ad.farmerDistrict}</p>
+                </div>
+              </div>
+              <span className=${'text-xs px-2 py-1 rounded-full '+(o.status==='agreed'?'bg-green-100 text-green-700':'bg-yellow-100 text-yellow-700')}>
+                ${o.status==='agreed'?'✓ Agreed':'⏳ Pending'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 mb-3 text-center text-xs">
+              <div className="bg-blue-50 rounded-xl p-2"><p className="text-gray-400">My Offer</p><p className="font-bold text-blue-700">Rs ${o.offerPrice}/kg</p></div>
+              <div className="bg-gray-50 rounded-xl p-2"><p className="text-gray-400">Quantity</p><p className="font-bold text-gray-700">${o.qty}kg</p></div>
+              <div className="bg-green-50 rounded-xl p-2"><p className="text-gray-400">Messages</p><p className="font-bold text-green-700">${msgs.length}</p></div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick=${()=>setChat(ad)} className="flex-1 bg-green-600 text-white text-xs py-2 rounded-xl hover:bg-green-700">
+                💬 ${t(lang,'chat')} ${msgs.length>0?'('+msgs.length+')':''}
+              </button>
+              <button onClick=${()=>setCall(ad)} className="bg-gray-100 text-gray-700 text-xs px-4 py-2 rounded-xl">📞 ${t(lang,'call')}</button>
+            </div>
+          </div>
+        `;
+      })}
+    </div>
+  `;
+}
+
+/* ── Buyer Tab 3: Supply Data ── */
+function BuyerSupply({lang}){
+  const chartRef=useRef();const chartInst=useRef();
+  const [selCrop,setSelCrop]=useState('carrot');
+  const prices=LS.get('ap3_prices')||genPrices();
+  const avg=Math.round(Object.values(prices[selCrop]||{}).reduce((a,b)=>a+b,0)/CENTERS.length);
+  const barData=CENTERS.slice(0,8).map(c=>({name:c.name[lang]||c.name.en,price:prices[selCrop]?.[c.id]||0}));
+  useEffect(()=>{
+    if(!chartRef.current) return;
+    if(chartInst.current) chartInst.current.destroy();
+    chartInst.current=new Chart(chartRef.current,{
+      type:'bar',
+      data:{labels:barData.map(d=>d.name),datasets:[{label:'Rs/kg',data:barData.map(d=>d.price),backgroundColor:'rgba(37,99,235,0.7)',borderRadius:6}]},
+      options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,title:{display:true,text:'Rs/kg'}}},indexAxis:'y'}
+    });
+    return()=>{if(chartInst.current){chartInst.current.destroy();chartInst.current=null;}};
+  },[selCrop]);
+  return html`
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      <h2 className="text-lg font-bold text-gray-800">📊 ${t(lang,'tabBSupply')}</h2>
+      <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+        value=${selCrop} onChange=${e=>setSelCrop(e.target.value)}>
+        ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+      </select>
+      <div className="bg-white rounded-2xl border border-gray-100 p-4">
+        <div className="flex justify-between mb-4">
+          <div className="text-center"><p className="text-xs text-gray-400">${t(lang,'avgPrice')}</p><p className="text-xl font-bold text-blue-700">Rs ${avg}/kg</p></div>
+          <div className="text-center"><p className="text-xs text-gray-400">Centers</p><p className="text-xl font-bold text-gray-700">${CENTERS.length}</p></div>
+        </div>
+        <canvas ref=${chartRef} height="180"></canvas>
+      </div>
+    </div>
+  `;
+}
+
+/* ── Buyer Tab 4: Weather ── */
+function BuyerWeather({lang,user}){
+  return html`<${FarmerWeather} lang=${lang} user=${{...user,district:user.district||'Colombo'}}/>`;
+}
+
+/* ═══════════════════════════════════════════════════
+   BUYER PORTAL — Main Shell
+═══════════════════════════════════════════════════ */
+function BuyerPortal({lang,user,toast}){
+  const [tab,setTab]=useState('market');
+  const isCenter=user.buyerType==='center';
+  const tabs=[['market',t(lang,'tabMarket'),'🌾'],['nego',t(lang,'tabNego'),'🤝'],['supply',t(lang,'tabBSupply'),'📊'],['weather',t(lang,'tabBWeather'),'🌤']];
+  return html`
+    <div>
+      <div className="bg-white border-b border-gray-100 overflow-x-auto">
+        <div className="flex gap-0 min-w-max px-2">
+          ${tabs.map(([k,label,icon])=>html`
+            <button key=${k} onClick=${()=>setTab(k)}
+              className=${'flex items-center gap-1.5 px-4 py-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap '+(tab===k?'border-blue-600 text-blue-700':'border-transparent text-gray-500 hover:text-gray-700')}>
+              ${icon} ${label}
+            </button>
+          `)}
+        </div>
+      </div>
+      ${isCenter&&tab==='market'&&html`
+        <div className="bg-blue-50 border-b border-blue-100 px-4 py-2 text-xs text-blue-700">
+          🏪 ${user.name} · ${(CENTERS.find(c=>c.id===user.center)||{}).name?.(lang)||user.center}
+        </div>
+      `}
+      <div className="fade">
+        ${tab==='market'&&html`<${BuyerMarket} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='nego'&&html`<${BuyerNego} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='supply'&&html`<${BuyerSupply} lang=${lang}/>`}
+        ${tab==='weather'&&html`<${BuyerWeather} lang=${lang} user=${user}/>`}
+      </div>
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   ADMIN DASHBOARD
+═══════════════════════════════════════════════════ */
+function AdminDashboard({lang,user,toast}){
+  const [tab,setTab]=useState('prices');
+  const [prices,setPrices]=useState(()=>LS.get('ap3_prices')||genPrices());
+  const [selCrop,setSelCrop]=useState('carrot');
+  const [edited,setEdited]=useState({});
+  const [alertMsg,setAlertMsg]=useState('');
+  const [alerts,setAlerts]=useState(()=>LS.get('ap3_alerts')||[]);
+  const [users]=useState(()=>LS.get('ap3_users')||[]);
+  const [ads]=useState(()=>LS.get('ap3_ads')||[]);
+  const [orders]=useState(()=>LS.get('ap3_orders')||[]);
+  const chartRef=useRef();const chartInst=useRef();
+
+  const savePrices=()=>{
+    const updated={...prices};
+    Object.entries(edited).forEach(([center,price])=>{if(price) updated[selCrop]={...updated[selCrop],[center]:parseInt(price)};});
+    LS.set('ap3_prices',updated);setPrices(updated);setEdited({});toast(t(lang,'pricesSaved'));
+  };
+  const broadcast=()=>{
+    if(!alertMsg.trim()) return;
+    const a={id:'al'+Date.now(),msg:alertMsg,by:user.name,time:new Date().toLocaleString('en-LK')};
+    const updated=[a,...alerts];LS.set('ap3_alerts',updated);setAlerts(updated);setAlertMsg('');toast(t(lang,'alertSent'));
+  };
+
+  useEffect(()=>{
+    if(tab!=='analytics'||!chartRef.current) return;
+    if(chartInst.current) chartInst.current.destroy();
+    const totals=CENTERS.map(c=>{
+      const cp=prices['carrot']?.[c.id]||0;
+      return {name:c.name.en.substring(0,10),price:cp};
+    });
+    chartInst.current=new Chart(chartRef.current,{
+      type:'bar',
+      data:{labels:totals.map(d=>d.name),
+        datasets:[{label:'Carrot Price Rs/kg',data:totals.map(d=>d.price),backgroundColor:totals.map((_,i)=>`hsl(${130+i*5},60%,50%)`),borderRadius:4}]},
+      options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+    });
+    return()=>{if(chartInst.current){chartInst.current.destroy();chartInst.current=null;}};
+  },[tab,prices]);
+
+  const tabs=[['prices',t(lang,'updatePrices'),'💰'],['analytics',t(lang,'analytics'),'📊'],['broadcast',t(lang,'broadcast'),'📡'],['orders','Orders','📋'],['users',t(lang,'manageUsers'),'👥']];
+  return html`
+    <div>
+      <div className="bg-purple-700 text-white px-4 py-4">
+        <h1 className="font-bold text-lg">🛡 ${t(lang,'adminTitle')}</h1>
+        <p className="text-purple-200 text-xs">18 Economic Centers Monitored</p>
+      </div>
+      <div className="bg-white border-b border-gray-100 p-4 grid grid-cols-4 gap-3">
+        ${[
+          ['Farmers',users.filter(u=>u.role==='farmer').length,'🌱','green'],
+          ['Buyers',users.filter(u=>u.role==='buyer').length,'🛒','blue'],
+          ['Ads',ads.length,'📢','orange'],
+          ['Orders',orders.length,'📋','purple'],
+        ].map(([label,val,icon,c])=>html`
+          <div key=${label} className=${'bg-'+c+'-50 rounded-xl p-3 text-center'}>
+            <div className="text-xl">${icon}</div>
+            <div className=${'font-bold text-xl text-'+c+'-700'}>${val}</div>
+            <div className="text-xs text-gray-400">${label}</div>
+          </div>
+        `)}
+      </div>
+      <div className="bg-white border-b border-gray-100 overflow-x-auto">
+        <div className="flex min-w-max px-2">
+          ${tabs.map(([k,label,icon])=>html`
+            <button key=${k} onClick=${()=>setTab(k)}
+              className=${'flex items-center gap-1 px-3 py-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap '+(tab===k?'border-purple-600 text-purple-700':'border-transparent text-gray-500 hover:text-gray-700')}>
+              ${icon} ${label}
+            </button>
+          `)}
+        </div>
+      </div>
+
+      ${tab==='prices'&&html`
+        <div className="p-4 max-w-3xl mx-auto space-y-4">
+          <div className="flex gap-3 items-center">
+            <select className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              value=${selCrop} onChange=${e=>setSelCrop(e.target.value)}>
+              ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name.en}</option>`)}
+            </select>
+            <button onClick=${savePrices} className="bg-purple-600 text-white text-sm px-5 py-2 rounded-xl hover:bg-purple-700 whitespace-nowrap">${t(lang,'updatePrices')}</button>
+          </div>
+          <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead><tr className="bg-gray-50 border-b"><th className="text-left px-4 py-3 text-xs text-gray-500">Center</th><th className="text-right px-4 py-3 text-xs text-gray-500">Current (Rs/kg)</th><th className="px-4 py-3 text-xs text-gray-500">New Price</th></tr></thead>
+              <tbody>
+                ${CENTERS.map(c=>html`
+                  <tr key=${c.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
+                    <td className="px-4 py-3 font-medium text-gray-700">${c.name[lang]||c.name.en}</td>
+                    <td className="px-4 py-3 text-right font-bold text-green-700">Rs ${prices[selCrop]?.[c.id]||'-'}</td>
+                    <td className="px-4 py-3">
+                      <input type="number" placeholder="New Rs/kg"
+                        className="border border-gray-200 rounded-lg px-2 py-1 text-sm w-24 focus:outline-none focus:ring-2 focus:ring-purple-400 text-right"
+                        value=${edited[c.id]||''} onChange=${e=>setEdited(p=>({...p,[c.id]:e.target.value}))}/>
+                    </td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `}
+
+      ${tab==='analytics'&&html`
+        <div className="p-4 max-w-3xl mx-auto space-y-4">
+          <div className="bg-white rounded-2xl border border-gray-100 p-4">
+            <h3 className="font-semibold text-gray-700 mb-3">📊 Carrot Prices — All 18 Economic Centers</h3>
+            <canvas ref=${chartRef} height="120"></canvas>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            ${CENTERS.slice(0,6).map(c=>{
+              const cPrice=prices['carrot']?.[c.id]||0;
+              const cOrders=orders.filter(o=>(LS.get('ap3_ads')||[]).find(a=>a.id===o.adId&&a.farmerDistrict===c.name.en)).length;
+              return html`
+                <div key=${c.id} className="bg-white rounded-2xl border border-gray-100 p-3">
+                  <p className="text-xs font-semibold text-gray-700 mb-1">${c.name[lang]||c.name.en}</p>
+                  <div className="flex justify-between text-xs text-gray-500">
+                    <span>Carrot: <strong className="text-green-700">Rs ${cPrice}</strong></span>
+                    <span>Orders: <strong className="text-blue-700">${cOrders}</strong></span>
+                  </div>
+                </div>
+              `;
+            })}
+          </div>
+        </div>
+      `}
+
+      ${tab==='broadcast'&&html`
+        <div className="p-4 max-w-2xl mx-auto space-y-4">
+          <div className="bg-white rounded-2xl border border-gray-100 p-4">
+            <h3 className="font-semibold text-gray-700 mb-3">📡 ${t(lang,'broadcast')}</h3>
+            <textarea className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 h-24 resize-none"
+              placeholder="National broadcast message (Sinhala/Tamil/English)..."
+              value=${alertMsg} onChange=${e=>setAlertMsg(e.target.value)}></textarea>
+            <button onClick=${broadcast} className="mt-2 w-full bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700">📡 ${t(lang,'broadcast')}</button>
+          </div>
+          <div className="space-y-2">
+            ${alerts.map(a=>html`
+              <div key=${a.id} className="bg-orange-50 border border-orange-200 rounded-2xl p-3">
+                <div className="flex justify-between text-xs text-gray-400 mb-1"><span>By: ${a.by}</span><span>${a.time}</span></div>
+                <p className="text-sm text-gray-700">${a.msg}</p>
+              </div>
+            `)}
+          </div>
+        </div>
+      `}
+
+      ${tab==='orders'&&html`
+        <div className="p-4 max-w-3xl mx-auto">
+          <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+            ${orders.length===0&&html`<p className="text-center text-gray-400 py-8">No orders yet</p>`}
+            ${orders.map(o=>{
+              const cr=CROPS[o.crop];
+              return html`
+                <div key=${o.id} className="border-b border-gray-50 p-4 last:border-0 flex justify-between items-center">
+                  <div>
+                    <p className="font-semibold text-sm text-gray-800">${cr?.emoji} ${cr?.name.en||o.crop} — ${o.qty}kg</p>
+                    <p className="text-xs text-gray-400">${o.buyerName} · Rs ${o.offerPrice}/kg · ${o.type}</p>
+                  </div>
+                  <span className=${'text-xs px-2 py-1 rounded-full '+(o.status==='agreed'?'bg-green-100 text-green-700':'bg-yellow-100 text-yellow-700')}>${o.status}</span>
+                </div>
+              `;
+            })}
+          </div>
+        </div>
+      `}
+
+      ${tab==='users'&&html`
+        <div className="p-4 max-w-3xl mx-auto">
+          <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+            ${users.map(u=>html`
+              <div key=${u.id} className="border-b border-gray-50 px-4 py-3 last:border-0 flex justify-between items-center">
+                <div>
+                  <p className="font-semibold text-sm text-gray-800">${u.name}</p>
+                  <p className="text-xs text-gray-400">@${u.username} · ${u.district||''} · ${u.phone||''}</p>
+                </div>
+                <div className="flex gap-2 items-center">
+                  ${u.buyerType&&html`<span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">${u.buyerType}</span>`}
+                  <span className=${'text-xs px-2 py-1 rounded-full '+(u.role==='farmer'?'bg-green-100 text-green-700':'bg-blue-100 text-blue-700')}>${u.role}</span>
+                </div>
+              </div>
+            `)}
+          </div>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   APP ROOT
+═══════════════════════════════════════════════════ */
+function App(){
+  const [lang,setLang]=useState(()=>LS.get('ap3_lang')||null);
+  const [user,setUser]=useState(()=>LS.get('ap3_user')||null);
+  const [toast,setToast]=useState('');
+
+  useEffect(()=>{try{initStorage();}catch(e){apErr('initStorage() failed',e);}},[]);
+
+  const showToast=msg=>{setToast(msg);};
+  const login=u=>{LS.set('ap3_user',u);setUser(u);};
+  const logout=()=>{LS.set('ap3_user',null);setUser(null);};
+  const changeLang=l=>{setLang(l);LS.set('ap3_lang',l);};
+
+  if(!lang) return html`<${LanguageSelect} onSelect=${changeLang}/>`;
+  if(!user) return html`<${AuthScreen} lang=${lang} onLogin=${login}/>`;
+
+  const alerts=LS.get('ap3_alerts')||[];
+  const latestAlert=alerts[0];
+
+  return html`
+    <div className="min-h-screen bg-gray-50">
+      <${GlobalNav} lang=${lang} setLang=${changeLang} user=${user} onLogout=${logout}/>
+      ${latestAlert&&html`
+        <div className="bg-orange-500 text-white px-4 py-2 text-xs text-center">
+          📡 ${latestAlert.msg}
+        </div>
+      `}
+      ${toast&&html`<${Toast} msg=${toast} onDone=${()=>setToast('')}/>`}
+      <main className="pb-10">
+        ${user.role==='farmer'&&html`<${FarmerPortal} lang=${lang} user=${user} toast=${showToast}/>`}
+        ${user.role==='buyer'&&html`<${BuyerPortal} lang=${lang} user=${user} toast=${showToast}/>`}
+        ${user.role==='admin'&&html`<${AdminDashboard} lang=${lang} user=${user} toast=${showToast}/>`}
+      </main>
+    </div>
+  `;
+}
+
+class ErrorBoundary extends React.Component{
+  constructor(p){super(p);this.state={err:null};}
+  static getDerivedStateFromError(e){return{err:e};}
+  componentDidCatch(e,i){console.error('AgriPulse error:',e,i);}
+  render(){
+    if(this.state.err){
+      return React.createElement('div',{style:{padding:28,fontFamily:'monospace',background:'#fef2f2',color:'#991b1b',border:'3px solid #fca5a5',margin:28,borderRadius:14}},
+        React.createElement('h2',{style:{fontFamily:'sans-serif',marginBottom:14}},'🚨 App Render Error'),
+        React.createElement('pre',{style:{whiteSpace:'pre-wrap',fontSize:12}},String(this.state.err)+'\n\n'+(this.state.err.stack||''))
+      );
+    }
+    return this.props.children;
+  }
+}
+try{
+  ReactDOM.render(React.createElement(ErrorBoundary,null,React.createElement(App)),document.getElementById('root'));
+}catch(e){apErr('ReactDOM.render failed',e);}
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>

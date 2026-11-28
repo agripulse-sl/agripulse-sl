@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Green background -->
+  <rect width="512" height="512" rx="96" fill="#16a34a"/>
+
+  <!-- Wheat stalk - center -->
+  <line x1="256" y1="380" x2="256" y2="140" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+
+  <!-- Wheat grain - top -->
+  <ellipse cx="256" cy="130" rx="22" ry="34" fill="#ffffff" opacity="0.95"/>
+
+  <!-- Wheat grains - left side -->
+  <ellipse cx="222" cy="175" rx="18" ry="28" fill="#ffffff" opacity="0.9" transform="rotate(-30 222 175)"/>
+  <ellipse cx="206" cy="225" rx="18" ry="28" fill="#ffffff" opacity="0.85" transform="rotate(-35 206 225)"/>
+  <ellipse cx="198" cy="278" rx="16" ry="24" fill="#ffffff" opacity="0.75" transform="rotate(-38 198 278)"/>
+
+  <!-- Wheat grains - right side -->
+  <ellipse cx="290" cy="175" rx="18" ry="28" fill="#ffffff" opacity="0.9" transform="rotate(30 290 175)"/>
+  <ellipse cx="306" cy="225" rx="18" ry="28" fill="#ffffff" opacity="0.85" transform="rotate(35 306 225)"/>
+  <ellipse cx="314" cy="278" rx="16" ry="24" fill="#ffffff" opacity="0.75" transform="rotate(38 314 278)"/>
+
+  <!-- Curved base / ground line -->
+  <path d="M160 390 Q256 370 352 390" stroke="#ffffff" stroke-width="10" stroke-linecap="round" fill="none" opacity="0.6"/>
+
+  <!-- Small leaf left -->
+  <path d="M240 310 Q200 290 196 260 Q230 270 240 310Z" fill="#4ade80" opacity="0.9"/>
+  <!-- Small leaf right -->
+  <path d="M272 310 Q312 290 316 260 Q282 270 272 310Z" fill="#4ade80" opacity="0.9"/>
+
+  <!-- "SL" text at bottom -->
+  <text x="256" y="468" font-family="Arial,sans-serif" font-size="72" font-weight="bold" fill="#ffffff" text-anchor="middle" opacity="0.9">SL</text>
+</svg>
