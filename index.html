@@ -977,7 +977,7 @@ function BuyerMarket({lang,user,toast}){
   const [chat,setChat]=useState(null);const [call,setCall]=useState(null);const [orderModal,setOrderModal]=useState(null);
   const [oForm,setOForm]=useState({qty:'',offerPrice:'',type:'pickup',note:'',paymentMethod:'spot_cash'});
   const isCenter=user.buyerType==='center';
-  const commission=isCenter?.10:0;
+  const commission=isCenter?0.10:0;
   const submitOrder=()=>{
     if(!oForm.qty||!oForm.offerPrice)return;
     const o={id:'o'+Date.now(),adId:orderModal.id,buyerId:user.id,buyerName:user.name,buyerBiz:user.biz,crop:orderModal.crop,qty:parseInt(oForm.qty),offerPrice:parseInt(oForm.offerPrice),type:oForm.type,paymentMethod:oForm.paymentMethod,note:oForm.note,status:'pending',placed:Date.now()};
@@ -1689,9 +1689,10 @@ function App(){
   `;
 }
 class ErrorBoundary extends React.Component{
-  constructor(p){super(p);this.state={err:null};}
+  constructor(p){super(p);this.state={err:null,info:null};}
   static getDerivedStateFromError(e){return{err:e};}
-  render(){if(this.state.err)return React.createElement('div',{style:{padding:28,fontFamily:'monospace',background:'#fef2f2',color:'#991b1b',border:'3px solid #fca5a5',margin:28,borderRadius:14}},React.createElement('h2',{style:{fontFamily:'sans-serif',marginBottom:14}},'🚨 Render Error'),React.createElement('pre',{style:{whiteSpace:'pre-wrap',fontSize:12}},String(this.state.err)+(this.state.err.stack?'\n\n'+this.state.err.stack:'')));return this.props.children;}
+  componentDidCatch(e,info){this.setState({info:info});}
+  render(){if(this.state.err)return React.createElement('div',{style:{padding:28,fontFamily:'monospace',background:'#fef2f2',color:'#991b1b',border:'3px solid #fca5a5',margin:28,borderRadius:14}},React.createElement('h2',{style:{fontFamily:'sans-serif',marginBottom:14}},'🚨 Render Error'),React.createElement('pre',{style:{whiteSpace:'pre-wrap',fontSize:12}},String(this.state.err)+(this.state.err.stack?'\n\n'+this.state.err.stack:'')+(this.state.info?'\n\nComponent Stack:'+this.state.info.componentStack:'')));return this.props.children;}
 }
 try{ReactDOM.render(React.createElement(ErrorBoundary,null,React.createElement(App)),document.getElementById('root'));}catch(e){apErr('ReactDOM.render failed',e);}
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
