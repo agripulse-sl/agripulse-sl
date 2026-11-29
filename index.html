@@ -609,30 +609,18 @@ const L=(lang,key)=>({
 
 function initStorage(){
   if(LS.get('ap3_init'))return;
+  /* Three admin accounts — first admin (admin001) can add new admins */
   LS.set('ap3_users',[
-    {id:'f1',username:'farmer1',password:'123',role:'farmer',name:'Kamal Perera',district:'Welimada',phone:'0712345678'},
-    {id:'cb1',username:'center_buyer1',password:'123',role:'buyer',buyerType:'center',name:'Dambulla EC Agent',center:'dambulla',biz:'Economic Center',phone:'0723456789'},
-    {id:'eb1',username:'ext_buyer1',password:'123',role:'buyer',buyerType:'external',name:'Colombo Grand Hotel',center:'',biz:'Hotel',district:'Colombo',phone:'0114567890'},
+    {id:'admin1',username:'admin001',password:'Admin@2026',role:'admin',name:'Primary Admin',phone:'0771234567',isPrimary:true},
+    {id:'admin2',username:'admin002',password:'Admin@2026',role:'admin',name:'Regional Admin A',phone:'0772345678',isPrimary:false},
+    {id:'admin3',username:'admin003',password:'Admin@2026',role:'admin',name:'Regional Admin B',phone:'0773456789',isPrimary:false},
   ]);
   LS.set('ap3_prices',genPrices());
-  LS.set('ap3_ads',[
-    {id:'ad1',farmerId:'f1',farmerName:'Kamal Perera',farmerDistrict:'Welimada',farmerPhone:'0712345678',crop:'carrot',qty:500,askPrice:220,harvestDate:'2026-12-10',note:'Premium quality, DOA certified',grade:'A',packaging:'crates',posted:Date.now()-86400000},
-    {id:'ad2',farmerId:'f1',farmerName:'Kamal Perera',farmerDistrict:'Welimada',farmerPhone:'0712345678',crop:'cabbage',qty:1200,askPrice:50,harvestDate:'2026-12-18',note:'Fresh from up-country',grade:'B',packaging:'sacks',posted:Date.now()-43200000},
-  ]);
+  LS.set('ap3_ads',[]);
   LS.set('ap3_orders',[]);LS.set('ap3_alerts',[]);LS.set('ap3_deals',[]);
-  LS.set('ap3_ratings',[
-    {id:'r1',dealId:'AP-2026-0001',raterId:'cb1',ratedId:'f1',stars:5,comment:'Excellent quality carrots'},
-    {id:'r2',dealId:'AP-2026-0002',raterId:'eb1',ratedId:'f1',stars:4,comment:'Good quality'},
-    {id:'r3',dealId:'AP-2026-0001',raterId:'f1',ratedId:'cb1',stars:5,comment:'Prompt payment'},
-  ]);
-  LS.set('ap3_pools',[
-    {id:'lp1',fromDistrict:'Welimada',toCenter:'dambulla',date:'2026-12-10',capacity:500,filled:200,farmerName:'Kamal Perera',phone:'0712345678',ratePerKg:15,posted:Date.now()-3600000},
-    {id:'lp2',fromDistrict:'Nuwara Eliya',toCenter:'peliyagoda',date:'2026-12-12',capacity:800,filled:0,farmerName:'Suresh Nath',phone:'0765432198',ratePerKg:18,posted:Date.now()-7200000},
-  ]);
-  LS.set('ap3_crops_f1',[
-    {id:'c1',crop:'carrot',acres:2,planted:'2026-09-10',lossPercent:0,note:''},
-    {id:'c2',crop:'cabbage',acres:1.5,planted:'2026-08-28',lossPercent:0,note:''},
-  ]);
+  LS.set('ap3_ratings',[]);
+  LS.set('ap3_pools',[]);
+  LS.set('ap3_transport_requests',[]);
   LS.set('ap3_init',true);
 }
 
@@ -702,60 +690,98 @@ function LanguageSelect({onSelect}){
 ═══════════════════════════════════════════════════ */
 function AuthScreen({lang,onLogin}){
   const [mode,setMode]=useState('login');
-  const [form,setForm]=useState({username:'',password:'',name:'',district:'Welimada',role:'farmer',buyerType:'center',center:'dambulla'});
+  const [step,setStep]=useState('form'); /* form | otp */
+  const [form,setForm]=useState({username:'',password:'',name:'',address:'',town:'',district:'Welimada',nic:'',mobile:'',email:'',role:'farmer',buyerType:'center',center:'dambulla',biz:''});
   const [err,setErr]=useState('');
+  const [otpSent,setOtpSent]=useState('');
+  const [otpInput,setOtpInput]=useState('');
+  const [pendingUser,setPendingUser]=useState(null);
   const districts=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Polonnaruwa','Colombo','Gampaha','Kalutara','Galle','Matara','Hambantota','Ratnapura','Vavuniya','Jaffna','Ampara','Batticaloa','Trincomalee','Kilinochchi'];
   const doLogin=()=>{
-    if(form.username==='admin_sl'&&form.password==='admin123'){onLogin({id:'admin',role:'admin',name:'Admin'});return;}
     const u=(LS.get('ap3_users')||[]).find(u=>u.username===form.username&&u.password===form.password);
-    if(u)onLogin(u);else setErr('Invalid username or password');
+    if(u)onLogin(u);else setErr(lang==='si'?'වැරදි පරිශීලක නාමය හෝ මුරපදය':lang==='ta'?'தவறான பயனர் பெயர் அல்லது கடவுச்சொல்':'Invalid username or password');
   };
-  const doReg=()=>{
-    if(!form.username||!form.password||!form.name){setErr('All fields required');return;}
+  const doRegStep1=()=>{
+    if(!form.username||!form.password||!form.name||!form.mobile||!form.nic||!form.address||!form.town){
+      setErr(lang==='si'?'සියලු අනිවාර්ය ක්ෂේත්‍ර පුරවන්න':lang==='ta'?'அனைத்து கட்டாய புலங்களையும் நிரப்பவும்':'Please fill all required fields');return;
+    }
+    if(!/^07\d{8}$/.test(form.mobile)){setErr('Mobile must be 10 digits starting with 07');return;}
+    if(!/^\d{9}[VvXx]$|^\d{12}$/.test(form.nic)){setErr('Enter valid NIC (e.g. 199012345678 or 901234567V)');return;}
     const users=LS.get('ap3_users')||[];
     if(users.find(u=>u.username===form.username)){setErr('Username already taken');return;}
-    const nu={id:'u'+Date.now(),username:form.username,password:form.password,name:form.name,district:form.district,role:form.role,buyerType:form.role==='buyer'?form.buyerType:'',center:form.role==='buyer'&&form.buyerType==='center'?form.center:'',phone:'07'+Math.floor(10000000+Math.random()*89999999)};
-    LS.set('ap3_users',[...users,nu]);onLogin(nu);
+    if(users.find(u=>u.nic===form.nic)){setErr('NIC already registered');return;}
+    /* Simulate OTP — in production this would be sent via SMS */
+    const otp=String(Math.floor(100000+Math.random()*900000));
+    setOtpSent(otp);
+    const nu={id:'u'+Date.now(),username:form.username,password:form.password,name:form.name,address:form.address,town:form.town,district:form.district,nic:form.nic,phone:form.mobile,email:form.email||'',role:form.role,buyerType:form.role==='buyer'?form.buyerType:'',center:form.role==='buyer'&&form.buyerType==='center'?form.center:'',biz:form.role==='buyer'?form.biz:'',isPrimary:false};
+    setPendingUser(nu);
+    setStep('otp');setErr('');
+  };
+  const doVerifyOtp=()=>{
+    if(otpInput.trim()===otpSent){
+      const users=LS.get('ap3_users')||[];
+      LS.set('ap3_users',[...users,pendingUser]);
+      onLogin(pendingUser);
+    } else {
+      setErr('Invalid OTP. Please try again.');
+    }
   };
   const f=k=>e=>setForm(p=>({...p,[k]:e.target.value}));
+  const inp=(label,key,opts={})=>html`
+    <div>
+      <label className="form-label">${label}${opts.required!==false?html`<span style="color:#c00"> *</span>`:''}</label>
+      <input className="form-inp" type=${opts.type||'text'} placeholder=${opts.ph||''} value=${form[key]} onChange=${f(key)} maxLength=${opts.max||200}/>
+    </div>
+  `;
   return html`
     <div className="auth-wrap">
       <div className="auth-card fade">
         <div className="auth-logo">
           <span className="emoji">🌾</span>
           <h2>AgriPulse SL</h2>
-          <p style="font-size:12px;color:#666;margin-top:4px">${mode==='login'?'Sign in to your account':'Create a new account'}</p>
+          <p style="font-size:12px;color:#666;margin-top:4px">${mode==='login'?(lang==='si'?'ගිණුමට ඇතුළු වන්න':lang==='ta'?'உங்கள் கணக்கில் உள்நுழையவும்':'Sign in to your account'):(lang==='si'?'නව ගිණුමක් සාදන්න':lang==='ta'?'புதிய கணக்கை உருவாக்கவும்':'Create a new account')}</p>
         </div>
+        ${err&&html`<div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;color:#c00">${err}</div>`}
+
         ${mode==='login'&&html`
-          <div style="background:#f4f9f4;border:1px solid #c8e6c9;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:12px;color:#1a5c2a">
-            <strong>Demo accounts:</strong> farmer1 / 123 &nbsp;|&nbsp; center_buyer1 / 123 &nbsp;|&nbsp; ext_buyer1 / 123
-          </div>
-        `}
-        ${err&&html`<p style="color:#c00;font-size:12px;text-align:center;margin-bottom:12px">${err}</p>`}
-        <div style="display:flex;flex-direction:column;gap:10px">
-          <div>
-            <label className="form-label">Username</label>
-            <input className="form-inp" placeholder="Enter username" value=${form.username} onChange=${f('username')}/>
-          </div>
-          <div>
-            <label className="form-label">Password</label>
-            <input className="form-inp" type="password" placeholder="Enter password" value=${form.password} onChange=${f('password')} onKeyDown=${e=>e.key==='Enter'&&mode==='login'&&doLogin()}/>
-          </div>
-          ${mode==='register'&&html`
+          <div style="display:flex;flex-direction:column;gap:10px">
             <div>
-              <label className="form-label">Full Name</label>
-              <input className="form-inp" placeholder="Your full name" value=${form.name} onChange=${f('name')}/>
+              <label className="form-label">${lang==='si'?'පරිශීලක නාමය':lang==='ta'?'பயனர் பெயர்':'Username'}</label>
+              <input className="form-inp" placeholder=${lang==='si'?'පරිශීලක නාමය ඇතුළු කරන්න':lang==='ta'?'பயனர் பெயரை உள்ளிடவும்':'Enter username'} value=${form.username} onChange=${f('username')}/>
             </div>
             <div>
-              <label className="form-label">District</label>
+              <label className="form-label">${lang==='si'?'මුරපදය':lang==='ta'?'கடவுச்சொல்':'Password'}</label>
+              <input className="form-inp" type="password" placeholder=${lang==='si'?'මුරපදය ඇතුළු කරන්න':lang==='ta'?'கடவுச்சொல்லை உள்ளிடவும்':'Enter password'} value=${form.password} onChange=${f('password')} onKeyDown=${e=>e.key==='Enter'&&doLogin()}/>
+            </div>
+          </div>
+          <button onClick=${doLogin} style="width:100%;margin-top:16px;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
+            ${lang==='si'?'ඇතුළු වන්න →':lang==='ta'?'உள்நுழைக →':'Sign In →'}
+          </button>
+        `}
+
+        ${mode==='register'&&step==='form'&&html`
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div style="background:#e8f5e9;border-radius:8px;padding:8px 12px;font-size:11px;color:#1a5c2a">
+              ${lang==='si'?'📱 ඔබගේ ජංගම දුරකථනයට OTP කේතයක් ලැබෙනු ඇත.':lang==='ta'?'📱 உங்கள் மொபைலுக்கு OTP அனுப்பப்படும்.':'📱 An OTP will be sent to your mobile for verification.'}
+            </div>
+            ${inp(lang==='si'?'සම්පූර්ණ නම':lang==='ta'?'முழு பெயர்':'Full Name','name',{ph:'e.g. Kamal Perera'})}
+            ${inp(lang==='si'?'ජා.හැ.අ. / NIC':lang==='ta'?'தேசிய அடையாள அட்டை':'NIC Number','nic',{ph:'e.g. 901234567V or 199012345678'})}
+            ${inp(lang==='si'?'ජංගම දුරකථන':lang==='ta'?'மொபைல் எண்':'Mobile Number','mobile',{ph:'07XXXXXXXX',type:'tel'})}
+            ${inp(lang==='si'?'ඊමේල් (අත්‍යවශ්‍ය නොවේ)':lang==='ta'?'மின்னஞ்சல் (விருப்பத்தேர்வு)':'Email (optional)','email',{ph:'you@example.com',required:false,type:'email'})}
+            ${inp(lang==='si'?'නිවාස ලිපිනය':lang==='ta'?'வீட்டு முகவரி':'Home Address','address',{ph:'e.g. 123, Main Road'})}
+            ${inp(lang==='si'?'නගරය':lang==='ta'?'நகரம்':'Town','town',{ph:'e.g. Welimada'})}
+            <div>
+              <label className="form-label">${lang==='si'?'දිස්ත්‍රික්කය':lang==='ta'?'மாவட்டம்':'District'}<span style="color:#c00"> *</span></label>
               <select className="form-select" value=${form.district} onChange=${f('district')}>
                 ${districts.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}
               </select>
             </div>
+            ${inp(lang==='si'?'පරිශීලක නාමය':lang==='ta'?'பயனர் பெயர்':'Username','username',{ph:'Create a username'})}
+            ${inp(lang==='si'?'මුරපදය':lang==='ta'?'கடவுச்சொல்':'Password','password',{ph:'Min 6 characters',type:'password'})}
             <div>
-              <label className="form-label">I am a</label>
+              <label className="form-label">${lang==='si'?'මම':'நான்'} ${lang==='si'?'':lang==='ta'?'':'I am a'}<span style="color:#c00"> *</span></label>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-                ${[['farmer','🌱 Farmer'],['buyer','🛒 Buyer']].map(([v,label])=>html`
+                ${[['farmer',lang==='si'?'🌱 ගොවියා':lang==='ta'?'🌱 விவசாயி':'🌱 Farmer'],['buyer',lang==='si'?'🛒 ගැනුම්කරු':lang==='ta'?'🛒 வாங்குபவர்':'🛒 Buyer']].map(([v,label])=>html`
                   <label key=${v} style=${'border:2px solid '+(form.role===v?'#1a5c2a':'#ddd')+';background:'+(form.role===v?'#e8f5e9':'#fff')+';border-radius:8px;padding:10px;text-align:center;cursor:pointer;font-size:13px;font-weight:600;transition:all .2s'}>
                     <input type="radio" name="role" value=${v} checked=${form.role===v} onChange=${f('role')} style="display:none"/>
                     ${label}
@@ -765,8 +791,7 @@ function AuthScreen({lang,onLogin}){
             </div>
             ${form.role==='buyer'&&html`
               <div>
-                <label className="form-label">Buyer Type</label>
-                ${[['center','🏪 Economic Center Buyer'],['external','🏨 External Buyer (Hotel / Supermarket)']].map(([v,label])=>html`
+                ${[['center',lang==='si'?'🏪 ආර්ථික මධ්‍යස්ථාන (EC) ගැනුම්කරු':'🏪 Economic Center Buyer'],['external',lang==='si'?'🏨 බාහිර ගැනුම්කරු (හෝටලය/සූපර්)':'🏨 External Buyer (Hotel / Supermarket)']].map(([v,label])=>html`
                   <label key=${v} style=${'display:flex;gap:10px;align-items:center;border:2px solid '+(form.buyerType===v?'#1a5c2a':'#ddd')+';border-radius:8px;padding:10px;margin-bottom:6px;cursor:pointer;font-size:12px;transition:all .2s;background:'+(form.buyerType===v?'#e8f5e9':'#fff')}>
                     <input type="radio" name="bt" value=${v} checked=${form.buyerType===v} onChange=${f('buyerType')}/>
                     ${label}
@@ -777,15 +802,39 @@ function AuthScreen({lang,onLogin}){
                     ${CENTERS.map(c=>html`<option key=${c.id} value=${c.id}>${c.name[lang]||c.name.en}</option>`)}
                   </select>
                 `}
+                ${inp(lang==='si'?'ව්‍යාපාර නාමය':lang==='ta'?'வணிக பெயர்':'Business Name','biz',{ph:'Hotel / Company name'})}
               </div>
             `}
-          `}
-        </div>
-        <button onClick=${mode==='login'?doLogin:doReg} style="width:100%;margin-top:16px;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer;transition:background .2s" onMouseOver=${e=>e.target.style.background='#2e7d32'} onMouseOut=${e=>e.target.style.background='#1a5c2a'}>
-          ${mode==='login'?'Sign In →':'Create Account →'}
-        </button>
-        <p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setErr('');}}>
-          ${mode==='login'?"Don't have an account? Register":"Already have an account? Sign In"}
+          </div>
+          <button onClick=${doRegStep1} style="width:100%;margin-top:16px;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
+            ${lang==='si'?'OTP ලබාගන්න →':lang==='ta'?'OTP பெறவும் →':'Get OTP →'}
+          </button>
+        `}
+
+        ${mode==='register'&&step==='otp'&&html`
+          <div style="text-align:center;padding:8px 0 16px">
+            <div style="font-size:40px;margin-bottom:10px">📱</div>
+            <p style="font-weight:700;font-size:15px;color:#1a5c2a;margin-bottom:4px">
+              ${lang==='si'?'OTP කේතය ඇතුළු කරන්න':lang==='ta'?'OTP உள்ளிடவும்':'Enter OTP Code'}
+            </p>
+            <p style="font-size:12px;color:#666;margin-bottom:16px">
+              ${lang==='si'?`${form.mobile} ට OTP යවන ලදි`:lang==='ta'?`${form.mobile} க்கு OTP அனுப்பப்பட்டது`:`OTP sent to ${form.mobile}`}
+            </p>
+            <div style="background:#fffbeb;border:1.5px dashed #f5a623;border-radius:10px;padding:12px;margin-bottom:14px;font-size:12px;color:#92400e">
+              <strong>${lang==='si'?'ආදර්ශ OTP':lang==='ta'?'டெமோ OTP':'Demo OTP'}:</strong>
+              <span style="font-size:22px;font-weight:900;color:#1a5c2a;letter-spacing:3px;margin-left:8px">${otpSent}</span>
+              <br/><span style="font-size:10px">(${lang==='si'?'SMS ෙසේවාව නිෂ්පාදන ෙමාඩ ෙල් ෙකරේ ත්‍රිත්ව ෙව':lang==='ta'?'தயாரிப்பு பயன்முறையில் SMS சேவை இணைக்கப்படும்':'In production, real SMS will be sent'})</span>
+            </div>
+            <input className="form-inp" type="number" placeholder="Enter 6-digit OTP" value=${otpInput} onChange=${e=>setOtpInput(e.target.value)} style="text-align:center;font-size:24px;letter-spacing:4px;font-weight:900"/>
+          </div>
+          <button onClick=${doVerifyOtp} style="width:100%;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
+            ${lang==='si'?'තහවුරු කරන්න →':lang==='ta'?'சரிபார்க்கவும் →':'Verify & Create Account →'}
+          </button>
+          <p style="text-align:center;font-size:12px;color:#666;margin-top:12px;cursor:pointer" onClick=${()=>{setStep('form');setErr('');}}>← ${lang==='si'?'ආපසු යන්න':lang==='ta'?'திரும்பு':'Go back'}</p>
+        `}
+
+        <p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setStep('form');setErr('');}}>
+          ${mode==='login'?(lang==='si'?'ගිණුමක් නැද්ද? ලියාපදිංචි වන්න':lang==='ta'?'கணக்கு இல்லையா? பதிவு செய்யவும்':"Don't have an account? Register"):(lang==='si'?'දැනටමත් ගිණුමක් තිබේද? ඇතුළු වන්න':lang==='ta'?'ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்':"Already have an account? Sign In")}
         </p>
       </div>
     </div>
@@ -1053,14 +1102,16 @@ function CallModal({farmer,onClose}){
 ═══════════════════════════════════════════════════ */
 function FarmerCrops({lang,user,toast}){
   const [crops,setCrops]=useState(()=>LS.get(`ap3_crops_${user.id}`)||[]);
-  const [form,setForm]=useState({crop:'carrot',acres:'',planted:new Date().toISOString().split('T')[0],note:''});
+  const [form,setForm]=useState({crop:'carrot',acres:'',planted:new Date().toISOString().split('T')[0],note:'',customCostPerAcre:''});
   const [lossForm,setLossForm]=useState({});
+  const [costForm,setCostForm]=useState({});
   const [showAdd,setShowAdd]=useState(false);
   const save=c=>{LS.set(`ap3_crops_${user.id}`,c);setCrops(c);};
   const addCrop=()=>{
     if(!form.acres)return;
-    save([...crops,{id:'c'+Date.now(),crop:form.crop,acres:parseFloat(form.acres),planted:form.planted,lossPercent:0,note:form.note}]);
-    toast(L(lang,'cropAdded'));setShowAdd(false);setForm({crop:'carrot',acres:'',planted:new Date().toISOString().split('T')[0],note:''});
+    const perAcre=form.customCostPerAcre?parseInt(form.customCostPerAcre):(CROPS[form.crop]?.perAcre||50000);
+    save([...crops,{id:'c'+Date.now(),crop:form.crop,acres:parseFloat(form.acres),planted:form.planted,lossPercent:0,note:form.note,customCostPerAcre:perAcre}]);
+    toast(L(lang,'cropAdded'));setShowAdd(false);setForm({crop:'carrot',acres:'',planted:new Date().toISOString().split('T')[0],note:'',customCostPerAcre:''});
   };
   const getDays=(planted,crop)=>{const h=new Date(planted);h.setDate(h.getDate()+(CROPS[crop]?.days||90));return Math.ceil((h-new Date())/86400000);};
   return html`
@@ -1091,6 +1142,10 @@ function FarmerCrops({lang,user,toast}){
                   <label className="form-label">Planting Date</label>
                   <input className="form-inp" type="date" value=${form.planted} onChange=${e=>setForm(p=>({...p,planted:e.target.value}))}/>
                 </div>
+                <div style="grid-column:1/-1">
+                  <label className="form-label">Cost Per Acre (Rs) <span style="color:#888;font-weight:400">— optional, uses default if blank</span></label>
+                  <input className="form-inp" type="number" placeholder=${'Default: Rs '+(CROPS[form.crop]?.perAcre||50000).toLocaleString()} value=${form.customCostPerAcre} onChange=${e=>setForm(p=>({...p,customCostPerAcre:e.target.value}))} min="1000"/>
+                </div>
               </div>
               <div style="display:flex;gap:8px;margin-top:12px">
                 <button onClick=${addCrop} className="btn-view" style="flex:1">Save Crop <span className="arrow">›</span></button>
@@ -1103,7 +1158,10 @@ function FarmerCrops({lang,user,toast}){
         ${crops.map(c=>{
           const cr=CROPS[c.crop];const days=getDays(c.planted,c.crop);
           const effYield=Math.round(cr.yield*c.acres*(1-c.lossPercent/100));
-          const profitPerKg=cr.price-cr.breakEven;
+          const costPerAcre=c.customCostPerAcre||cr.perAcre;
+          const totalCost=costPerAcre*c.acres;
+          const breakEvenCalc=effYield>0?Math.round(totalCost/effYield):cr.breakEven;
+          const profitPerKg=cr.price-breakEvenCalc;
           const totalProfit=Math.round(profitPerKg*effYield);
           const isProfitable=profitPerKg>0;const isMarginal=Math.abs(profitPerKg)<20;
           return html`
@@ -1136,10 +1194,20 @@ function FarmerCrops({lang,user,toast}){
                 </div>
               </div>
               <div className="break-even-bar">
-                <p style="font-size:11px;font-weight:700;color:#1a5c2a;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">💰 ${L(lang,'costAnalysis')}</p>
-                <div className="be-row"><span className="label">Cost per acre</span><span className="val">Rs ${cr.perAcre.toLocaleString()}</span></div>
-                <div className="be-row"><span className="label">Total cost</span><span className="val">Rs ${(cr.perAcre*c.acres).toLocaleString()}</span></div>
-                <div className="be-row"><span className="label">${L(lang,'breakEven')}</span><span className="val" style="color:#1a5c2a;font-size:15px">Rs ${cr.breakEven}/kg</span></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <p style="font-size:11px;font-weight:700;color:#1a5c2a;text-transform:uppercase;letter-spacing:.5px">💰 ${L(lang,'costAnalysis')}</p>
+                  <button onClick=${()=>setCostForm(p=>({...p,[c.id]:costPerAcre}))} style="font-size:10px;background:rgba(26,92,42,.12);color:#1a5c2a;border:none;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:700">✏️ Edit</button>
+                </div>
+                ${costForm[c.id]!==undefined?html`
+                  <div style="display:flex;gap:6px;margin-bottom:8px">
+                    <input type="number" value=${costForm[c.id]} onChange=${e=>setCostForm(p=>({...p,[c.id]:e.target.value}))} style="flex:1;border:1.5px solid #1a5c2a;border-radius:6px;padding:6px 10px;font-size:13px;outline:none" placeholder="Cost per acre"/>
+                    <button onClick=${()=>{const v=parseInt(costForm[c.id])||costPerAcre;save(crops.map(x=>x.id===c.id?{...x,customCostPerAcre:v}:x));setCostForm(p=>{const n={...p};delete n[c.id];return n;});toast('Cost updated!');}} style="background:#1a5c2a;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer">Save</button>
+                    <button onClick=${()=>setCostForm(p=>{const n={...p};delete n[c.id];return n;})} style="background:#f1f5f9;color:#666;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer">✕</button>
+                  </div>
+                `:''}
+                <div className="be-row"><span className="label">Cost per acre</span><span className="val">Rs ${costPerAcre.toLocaleString()}${c.customCostPerAcre?html` <span style="font-size:9px;color:#f5a623">(custom)</span>`:''}</span></div>
+                <div className="be-row"><span className="label">Total cost</span><span className="val">Rs ${totalCost.toLocaleString()}</span></div>
+                <div className="be-row"><span className="label">${L(lang,'breakEven')}</span><span className="val" style="color:#1a5c2a;font-size:15px">Rs ${breakEvenCalc}/kg</span></div>
                 <div className="be-row"><span className="label">Dambulla market</span><span className="val" style="color:#1a5c2a;font-size:15px">Rs ${cr.price}/kg</span></div>
               </div>
               <div className=${isMarginal?'be-warn':isProfitable?'be-profit':'be-loss'}>
@@ -1268,7 +1336,14 @@ function FarmerAds({lang,user,toast}){
                 </div>
                 <div className="card-footer">
                   <button onClick=${()=>setChat(ad)} className="btn-view" style="flex:1">💬 Chat ${msgs.length>0?'('+msgs.length+')':''} <span className="arrow">›</span></button>
-                  <button onClick=${()=>{const updated=ads.filter(a=>a.id!==ad.id);LS.set('ap3_ads',updated);setAds(updated);}} className="btn-secondary">✕</button>
+                  <button onClick=${()=>{
+                    const updatedAds=ads.filter(a=>a.id!==ad.id);
+                    LS.set('ap3_ads',updatedAds);setAds(updatedAds);
+                    /* Cascade: remove all orders for this ad */
+                    const orders=LS.get('ap3_orders')||[];
+                    LS.set('ap3_orders',orders.filter(o=>o.adId!==ad.id));
+                    toast('Ad removed');
+                  }} className="btn-secondary">✕</button>
                 </div>
               </div>
             `;
@@ -1475,93 +1550,180 @@ function BuyerNego({lang,user,toast}){
 
 /* ═══ Cultivation Guide (DOA Sri Lanka — 34 crops) ═══ */
 function CropGuide({lang}){
-  const [sel,setSel]=useState(null);const [viewLang,setViewLang]=useState(lang||'en');
+  const [sel,setSel]=useState(null);
+  const [viewLang,setViewLang]=useState(lang||'en');
+  const [sec,setSec]=useState('overview');
   const [search,setSearch]=useState('');
-  const filtered=DOA_CROPS.filter(c=>{
+
+  /* helpers: get field from selected language, fallback to EN */
+  const D=(c,f)=>{const d=c[viewLang]&&c[viewLang][f];return(d&&(typeof d==='string'?d.trim():d.length>0))?c[viewLang][f]:c.en[f];};
+  const DA=(c,f)=>{const d=c[viewLang]&&c[viewLang][f];return(Array.isArray(d)&&d.length>0)?d:(Array.isArray(c.en[f])?c.en[f]:[]);};
+
+  const filtered=GUIDE.filter(c=>{
     const q=search.toLowerCase();
-    return !q||c.en.toLowerCase().includes(q)||c.si.includes(q)||c.ta.includes(q)||(c.id.replace(/_/g,' ').includes(q));
+    if(!q)return true;
+    return c.en.n.toLowerCase().includes(q)||(c.si.n||'').includes(q)||(c.ta.n||'').includes(q)||c.id.replace(/_/g,' ').includes(q);
   });
-  return html`
+
+  /* Info row helper */
+  const InfoRow=({label,val})=>val?html`
+    <div style="display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #f5f5f5;align-items:flex-start">
+      <span style="font-weight:700;font-size:12px;color:#1a5c2a;white-space:nowrap;flex-shrink:0;min-width:110px">${label}</span>
+      <p style="font-size:13px;color:#333;line-height:1.6;margin:0">${val}</p>
+    </div>`:null;
+
+  /* Chips list */
+  const ChipList=({items,color})=>html`
+    <div style="display:flex;flex-direction:column;gap:8px">
+      ${items.map((item,i)=>html`
+        <div key=${i} style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;background:#f9f9f9;border-radius:8px;border-left:3px solid ${color}">
+          <span style="background:${color};color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;margin-top:1px">${i+1}</span>
+          <p style="font-size:13px;color:#333;line-height:1.5;margin:0">${item}</p>
+        </div>
+      `)}
+    </div>`;
+
+  /* Tab button */
+  const TabBtn=({id,label})=>html`
+    <button key=${id} onClick=${()=>setSec(id)}
+      style=${'display:inline-block;padding:9px 12px;font-size:11px;font-weight:700;border:none;cursor:pointer;border-bottom:3px solid '+(sec===id?'#1a5c2a':'transparent')+';color:'+(sec===id?'#1a5c2a':'#888')+';background:none;white-space:nowrap'}>${label}</button>`;
+
+  if(!sel) return html`
     <div>
-      ${!sel?html`
-        <div>
-          <div className="section-head"><h2>📚 Crop Guide</h2><span style="background:rgba(255,255,255,.2);border-radius:20px;padding:4px 12px;font-size:12px">${filtered.length} crops · DOA Sri Lanka</span></div>
-          <div className="page-wrap">
-            <input value=${search} onInput=${e=>setSearch(e.target.value)} placeholder="Search crops / වගා / பயிர்கள்..." style="width:100%;box-sizing:border-box;padding:12px 16px;border:1px solid #ddd;border-radius:10px;font-size:14px;margin-bottom:16px;outline:none"/>
-            <div className="grid-3">
-              ${filtered.map(c=>html`
-                <div key=${c.id} className="price-card fade" style="cursor:pointer" onClick=${()=>{setSel(c);setViewLang(lang||'en');}}>
-                  <div style="position:relative;overflow:hidden;background:#e8f5e9;min-height:120px;display:flex;align-items:center;justify-content:center">
-                    <img src=${c.img} alt=${c.en} style="width:100%;height:120px;object-fit:cover" onError=${e=>{e.target.style.display='none';}}/>
-                    <span style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border-radius:12px;padding:2px 8px;font-size:10px;font-weight:700">${c.zone}</span>
-                  </div>
-                  <div className="card-body">
-                    <div className="crop-name">${lang==='si'?c.si:lang==='ta'?c.ta:c.en}</div>
-                    ${lang!=='en'&&html`<div style="font-size:11px;color:#999;margin-top:1px">${c.en}</div>`}
-                    <div className="updated">📅 ${c.days} days · ${c.y}</div>
-                  </div>
-                  <div className="card-footer">
-                    <button className="btn-view" style="flex:1">View Guide <span className="arrow">›</span></button>
-                  </div>
-                </div>
-              `)}
+      <div className="section-head"><h2>📚 Crop Guide</h2><span style="background:rgba(255,255,255,.2);border-radius:20px;padding:4px 12px;font-size:12px">${filtered.length} crops · DOA Sri Lanka</span></div>
+      <div className="page-wrap">
+        <input value=${search} onInput=${e=>setSearch(e.target.value)} placeholder="Search crops / වගා / பயிர்கள்..." style="width:100%;box-sizing:border-box;padding:12px 16px;border:1px solid #ddd;border-radius:10px;font-size:14px;margin-bottom:16px;outline:none"/>
+        <div className="grid-3">
+          ${filtered.map(c=>html`
+            <div key=${c.id} className="price-card fade" style="cursor:pointer" onClick=${()=>{setSel(c);setViewLang(lang||'en');setSec('overview');}}>
+              <div style="position:relative;overflow:hidden;background:#e8f5e9;min-height:120px;display:flex;align-items:center;justify-content:center">
+                <img src=${c.img} alt=${c.en.n} style="width:100%;height:120px;object-fit:cover" onError=${e=>{e.target.style.display='none';}}/>
+                <span style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border-radius:12px;padding:2px 8px;font-size:10px;font-weight:700">${c.zone}</span>
+              </div>
+              <div className="card-body">
+                <div className="crop-name">${lang==='si'?(c.si.n||c.en.n):lang==='ta'?(c.ta.n||c.en.n):c.en.n}</div>
+                ${c.en.sci&&html`<div style="font-size:10px;color:#999;font-style:italic;margin-top:1px">${c.en.sci}</div>`}
+                <div className="updated">📍 ${c.zone}</div>
+              </div>
+              <div className="card-footer">
+                <button className="btn-view" style="flex:1">View Full Guide <span className="arrow">›</span></button>
+              </div>
             </div>
-          </div>
+          `)}
         </div>
-      `:html`
-        <div className="fade">
-          <div className="section-head">
-            <div style="display:flex;align-items:center;gap:10px">
-              <button onClick=${()=>setSel(null)} style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:5px 12px;border-radius:16px;cursor:pointer;font-size:12px">← Back</button>
-              <h2>${viewLang==='si'?sel.si:viewLang==='ta'?sel.ta:sel.en}</h2>
-            </div>
-          </div>
-          <div style="background:#fff;border-bottom:1px solid #eee;padding:0 20px;overflow-x:auto;white-space:nowrap">
-            ${[['en','English'],['si','සිංහල'],['ta','தமிழ்']].map(([l,label])=>html`
-              <button key=${l} onClick=${()=>setViewLang(l)} style=${'display:inline-block;padding:10px 14px;font-size:12px;font-weight:700;border:none;cursor:pointer;border-bottom:3px solid '+(viewLang===l?'#1a5c2a':'transparent')+';color:'+(viewLang===l?'#1a5c2a':'#666')+';background:none'}>${label}</button>
-            `)}
-          </div>
-          <div className="page-wrap">
-            <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px">
-              <div style="position:relative;background:#e8f5e9;overflow:hidden">
-                <img src=${sel.img} alt=${sel.en} style="width:100%;height:200px;object-fit:cover" onError=${e=>{e.target.style.display='none';}}/>
-                <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.72));padding:16px 20px">
-                  <p style="color:#fff;font-weight:800;font-size:20px">${viewLang==='si'?sel.si:viewLang==='ta'?sel.ta:sel.en}</p>
-                  <p style="color:rgba(255,255,255,.8);font-size:12px">${sel.en} · 📍 ${sel.zone}</p>
-                </div>
-              </div>
-              <div style="background:#1a5c2a;color:#fff;padding:12px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center">
-                ${[['Days to Harvest',sel.days+'d'],['Growing Zone',sel.zone],['Yield / Ha',sel.y]].map(([l,v])=>html`
-                  <div key=${l}><p style="font-size:9px;color:rgba(255,255,255,.7);text-transform:uppercase;letter-spacing:.5px">${l}</p><p style="font-size:12px;font-weight:800;line-height:1.3;margin-top:3px">${v}</p></div>
-                `)}
-              </div>
-              <div style="padding:16px">
-                ${[['🌿 Varieties',sel.v],['🌡️ Climate',sel.c],['🪨 Soil',sel.soil],['📐 Plant Spacing',sel.sp],['🌾 Harvest Time',sel.h]].map(([label,val])=>html`
-                  <div key=${label} style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #f5f5f5;align-items:flex-start">
-                    <span style="font-weight:700;font-size:12px;color:#1a5c2a;white-space:nowrap;flex-shrink:0;min-width:120px">${label}</span>
-                    <p style="font-size:13px;color:#333;line-height:1.5">${val}</p>
-                  </div>
-                `)}
-              </div>
-              ${(viewLang==='si'||viewLang==='ta')&&html`
-                <div style="margin:0 16px 12px;padding:12px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #bbf7d0">
-                  <p style="font-size:12px;color:#166534;font-weight:700;margin-bottom:6px">
-                    ${viewLang==='si'?'📖 DOA ශ්‍රී ලංකාව — සම්පූර්ණ සිංහල විස්තර':'📖 DOA இலங்கை — முழுமையான தமிழ் விவரங்கள்'}
-                  </p>
-                  <a href=${viewLang==='si'?sel.siUrl:sel.taUrl} target="_blank" rel="noopener" style="color:#1a5c2a;font-size:12px;text-decoration:underline;word-break:break-all">
-                    ${viewLang==='si'?sel.siUrl:sel.taUrl}
-                  </a>
-                </div>
-              `}
-              <div style="padding:0 16px 16px">
-                <a href="https://doa.gov.lk/hordi-crops/" target="_blank" rel="noopener" style="display:block;text-align:center;padding:10px;background:#1a5c2a;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:700">🌐 DOA Sri Lanka — Full Crop Database ›</a>
-              </div>
-            </div>
-          </div>
+      </div>
+    </div>`;
+
+  /* Detail view */
+  const d=sel;
+  const name=viewLang==='si'?(d.si.n||d.en.n):viewLang==='ta'?(d.ta.n||d.en.n):d.en.n;
+  const pests=DA(d,'pests');const dis=DA(d,'dis');const vars=DA(d,'var');
+  const srcUrl=d[viewLang]&&d[viewLang].src?d[viewLang].src:d.en.src;
+
+  return html`
+    <div className="fade">
+      <div className="section-head">
+        <div style="display:flex;align-items:center;gap:10px">
+          <button onClick=${()=>setSel(null)} style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:5px 12px;border-radius:16px;cursor:pointer;font-size:12px">← Back</button>
+          <h2>${name}</h2>
         </div>
-      `}
-    </div>
-  `;
+      </div>
+
+      <!-- Language tabs -->
+      <div style="background:#fff;border-bottom:1px solid #eee;padding:0 16px;overflow-x:auto;white-space:nowrap;display:flex">
+        ${[['en','🇬🇧 English'],['si','🇱🇰 සිංහල'],['ta','🇱🇰 தமிழ்']].map(([l,label])=>html`
+          <button key=${l} onClick=${()=>setViewLang(l)} style=${'padding:10px 14px;font-size:12px;font-weight:700;border:none;cursor:pointer;border-bottom:3px solid '+(viewLang===l?'#1a5c2a':'transparent')+';color:'+(viewLang===l?'#1a5c2a':'#666')+';background:none'}>${label}</button>
+        `)}
+      </div>
+
+      <!-- Hero image -->
+      <div style="position:relative;background:#e8f5e9;overflow:hidden">
+        <img src=${d.img} alt=${name} style="width:100%;height:200px;object-fit:cover" onError=${e=>{e.target.style.display='none';}}/>
+        <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.72));padding:16px 20px">
+          <p style="color:#fff;font-weight:800;font-size:20px;margin:0">${name}</p>
+          <p style="color:rgba(255,255,255,.75);font-size:12px;margin:4px 0 0">${d.en.sci||''} · 📍 ${d.zone}</p>
+        </div>
+      </div>
+
+      <!-- Section tabs -->
+      <div style="background:#fff;border-bottom:1px solid #eee;padding:0 8px;overflow-x:auto;white-space:nowrap;display:flex">
+        <${TabBtn} id="overview" label="🌱 Overview"/>
+        <${TabBtn} id="growing" label="🪴 Growing"/>
+        <${TabBtn} id="pests" label=${'🐛 Pests'+(pests.length?` (${pests.length})`:'')}/>
+        <${TabBtn} id="diseases" label=${'🦠 Diseases'+(dis.length?` (${dis.length})`:'')}/>
+        <${TabBtn} id="harvest" label="🌾 Harvest"/>
+      </div>
+
+      <div className="page-wrap">
+        <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:16px;margin-bottom:16px">
+
+          ${sec==='overview'&&html`
+            <div>
+              <h3 style="color:#1a5c2a;font-size:14px;margin:0 0 12px">🌱 Overview</h3>
+              ${D(d,'clim')&&html`<${InfoRow} label="🌡️ Climate" val=${D(d,'clim')}/>`}
+              ${D(d,'soil')&&html`<${InfoRow} label="🪨 Soil" val=${D(d,'soil')}/>`}
+              ${vars.length>0&&html`<${InfoRow} label="🌿 Varieties" val=${vars.join(', ')}/>`}
+              ${d.en.sp&&html`<${InfoRow} label="📐 Spacing" val=${d.en.sp}/>`}
+              ${d.en.seed&&html`<${InfoRow} label="🌰 Seed Rate" val=${d.en.seed}/>`}
+            </div>`}
+
+          ${sec==='growing'&&html`
+            <div>
+              <h3 style="color:#1a5c2a;font-size:14px;margin:0 0 12px">🪴 Growing Guide</h3>
+              ${D(d,'nurs')&&html`<${InfoRow} label="🌱 Nursery" val=${D(d,'nurs')}/>`}
+              ${D(d,'land')&&html`<${InfoRow} label="🏡 Land Prep" val=${D(d,'land')}/>`}
+              ${d.en.fert&&html`<${InfoRow} label="🧪 Fertilizer" val=${d.en.fert}/>`}
+              ${d.en.water&&html`<${InfoRow} label="💧 Irrigation" val=${d.en.water}/>`}
+              ${!D(d,'nurs')&&!D(d,'land')&&!d.en.fert&&html`
+                <div style="text-align:center;padding:24px;color:#999">
+                  <p>Full growing guide available on DOA website.</p>
+                  <a href=${srcUrl} target="_blank" rel="noopener" style="color:#1a5c2a;font-size:13px;text-decoration:underline">View on DOA Sri Lanka →</a>
+                </div>`}
+            </div>`}
+
+          ${sec==='pests'&&html`
+            <div>
+              <h3 style="color:#c0392b;font-size:14px;margin:0 0 12px">🐛 Pests & Insects</h3>
+              ${pests.length>0?html`<${ChipList} items=${pests} color="#c0392b"/>`:html`
+                <div style="text-align:center;padding:24px;color:#999">
+                  <p>Pest information available on the DOA website.</p>
+                  <a href=${srcUrl} target="_blank" rel="noopener" style="color:#1a5c2a;font-size:13px;text-decoration:underline">View on DOA Sri Lanka →</a>
+                </div>`}
+            </div>`}
+
+          ${sec==='diseases'&&html`
+            <div>
+              <h3 style="color:#e67e22;font-size:14px;margin:0 0 12px">🦠 Diseases</h3>
+              ${dis.length>0?html`<${ChipList} items=${dis} color="#e67e22"/>`:html`
+                <div style="text-align:center;padding:24px;color:#999">
+                  <p>Disease information available on the DOA website.</p>
+                  <a href=${srcUrl} target="_blank" rel="noopener" style="color:#1a5c2a;font-size:13px;text-decoration:underline">View on DOA Sri Lanka →</a>
+                </div>`}
+            </div>`}
+
+          ${sec==='harvest'&&html`
+            <div>
+              <h3 style="color:#1a5c2a;font-size:14px;margin:0 0 12px">🌾 Harvest</h3>
+              ${D(d,'harv')&&html`<${InfoRow} label="📅 Harvest Info" val=${D(d,'harv')}/>`}
+              ${!D(d,'harv')&&html`
+                <div style="text-align:center;padding:24px;color:#999">
+                  <p>Harvest details available on the DOA website.</p>
+                  <a href=${srcUrl} target="_blank" rel="noopener" style="color:#1a5c2a;font-size:13px;text-decoration:underline">View on DOA Sri Lanka →</a>
+                </div>`}
+            </div>`}
+
+        </div>
+
+        <!-- DOA Source link -->
+        <div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:10px;padding:14px 16px;margin-bottom:16px">
+          <p style="font-size:11px;font-weight:800;color:#166534;text-transform:uppercase;letter-spacing:.5px;margin:0 0 8px">📖 Official Source · Department of Agriculture Sri Lanka</p>
+          <a href=${srcUrl} target="_blank" rel="noopener" style="color:#1a5c2a;font-size:13px;text-decoration:underline;word-break:break-all;font-weight:600">${srcUrl}</a>
+          <p style="font-size:11px;color:#166534;margin:6px 0 0">↗ Open for complete ${viewLang==='si'?'සිංහල':viewLang==='ta'?'தமிழ்':'English'} cultivation guide, photos & download.</p>
+        </div>
+
+        <a href="https://doa.gov.lk/hordi-crops/" target="_blank" rel="noopener" style="display:block;text-align:center;padding:12px;background:#1a5c2a;color:#fff;border-radius:10px;text-decoration:none;font-size:13px;font-weight:700;margin-bottom:16px">🌐 DOA Sri Lanka · Full Crop Database ›</a>
+      </div>
+    </div>`;
 }
 
 /* ═══ Weather ═══ */
@@ -1677,87 +1839,190 @@ function SupplyTab({lang}){
   `;
 }
 
-/* ═══ Transport Tab ═══ */
+/* ═══ Transport Tab (redesigned with Post + Request) ═══ */
 function TransportTab({lang,user,toast}){
-  const [section,setSection]=useState('pools');
+  const [section,setSection]=useState('available');
   const [pools,setPools]=useState(()=>LS.get('ap3_pools')||[]);
-  const [showForm,setShowForm]=useState(false);
+  const [requests,setRequests]=useState(()=>LS.get('ap3_transport_requests')||[]);
+  const [showPostForm,setShowPostForm]=useState(false);
+  const [showReqForm,setShowReqForm]=useState(false);
   const [pForm,setPForm]=useState({fromDistrict:user.district||'Welimada',toCenter:'dambulla',date:'',capacity:'',ratePerKg:''});
-  const districts=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Colombo','Gampaha','Kalutara','Galle','Hambantota','Vavuniya','Jaffna','Ampara','Batticaloa','Kilinochchi'];
+  const [rForm,setRForm]=useState({fromDistrict:user.district||'Welimada',toCenter:'dambulla',date:'',qty:'',cropType:'carrot',note:''});
+  const districts=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Polonnaruwa','Colombo','Gampaha','Kalutara','Galle','Matara','Hambantota','Ratnapura','Vavuniya','Jaffna','Ampara','Batticaloa','Trincomalee','Kilinochchi'];
   const pf=k=>e=>setPForm(p=>({...p,[k]:e.target.value}));
+  const rf=k=>e=>setRForm(p=>({...p,[k]:e.target.value}));
   const postPool=()=>{
     if(!pForm.capacity||!pForm.date)return;
-    const np={id:'lp'+Date.now(),fromDistrict:pForm.fromDistrict,toCenter:pForm.toCenter,date:pForm.date,capacity:parseInt(pForm.capacity),filled:0,farmerName:user.name,phone:user.phone||'',ratePerKg:parseInt(pForm.ratePerKg)||15,posted:Date.now()};
-    const updated=[np,...pools];LS.set('ap3_pools',updated);setPools(updated);setShowForm(false);if(toast)toast(L(lang,'poolPosted'));
+    const np={id:'lp'+Date.now(),type:'available',fromDistrict:pForm.fromDistrict,toCenter:pForm.toCenter,date:pForm.date,capacity:parseInt(pForm.capacity),filled:0,ownerName:user.name,ownerRole:user.role,phone:user.phone||'',ratePerKg:parseInt(pForm.ratePerKg)||15,posted:Date.now()};
+    const updated=[np,...pools];LS.set('ap3_pools',updated);setPools(updated);setShowPostForm(false);if(toast)toast('Transport posted!');
   };
+  const postRequest=()=>{
+    if(!rForm.qty||!rForm.date)return;
+    const nr={id:'tr'+Date.now(),fromDistrict:rForm.fromDistrict,toCenter:rForm.toCenter,date:rForm.date,qty:parseInt(rForm.qty),cropType:rForm.cropType,note:rForm.note,requesterName:user.name,requesterRole:user.role,phone:user.phone||'',posted:Date.now(),status:'open'};
+    const updated=[nr,...requests];LS.set('ap3_transport_requests',updated);setRequests(updated);setShowReqForm(false);if(toast)toast('Transport request posted!');
+  };
+  const tabs=[['available','🚛 Available Transport'],['requests','📋 Requests'],['directory','📞 Directory']];
   return html`
     <div>
-      <div className="section-head"><h2>🚛 ${L(lang,'transportTitle')}</h2></div>
-      <div style="background:#fff;border-bottom:1px solid #eee;padding:4px 20px;display:flex;gap:4px">
-        ${[['pools','🤝 Shared Lorry Pools'],['directory','📋 Transport Directory']].map(([k,label])=>html`
-          <button key=${k} onClick=${()=>setSection(k)} style=${'padding:8px 14px;border-radius:20px;border:none;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;'+(section===k?'background:#1a5c2a;color:#fff':'background:transparent;color:#666')}>
+      <div className="section-head"><h2>🚛 ${lang==='si'?'ප්‍රවාහන':lang==='ta'?'போக்குவரத்து':'Transport'}</h2></div>
+      <div style="background:#fff;border-bottom:1px solid #eee;padding:4px 16px;overflow-x:auto;white-space:nowrap">
+        ${tabs.map(([k,label])=>html`
+          <button key=${k} onClick=${()=>setSection(k)} style=${'display:inline-block;padding:8px 14px;border-radius:20px;border:none;font-size:12px;font-weight:700;cursor:pointer;margin-right:4px;transition:all .2s;'+(section===k?'background:#1a5c2a;color:#fff':'background:transparent;color:#666')}>
             ${label}
           </button>
         `)}
       </div>
       <div className="page-wrap">
-        ${section==='pools'&&html`
+
+        ${section==='available'&&html`
           <div>
-            ${user.role==='farmer'&&html`
-              <button onClick=${()=>setShowForm(v=>!v)} className="btn-view" style="width:100%;margin-bottom:14px;padding:12px">
-                + ${L(lang,'addPool')} <span className="arrow">›</span>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+              <button onClick=${()=>{setShowPostForm(v=>!v);setShowReqForm(false);}} style=${'padding:12px;border-radius:10px;border:2px solid '+(showPostForm?'#1a5c2a':'#ddd')+';background:'+(showPostForm?'#e8f5e9':'#fff')+';font-size:12px;font-weight:700;cursor:pointer;color:#1a5c2a'}>
+                🚛 + Post Available Lorry
               </button>
-            `}
-            ${showForm&&html`
-              <div className="form-card fade">
-                <div className="form-head">🚛 Post Shared Lorry Load</div>
+              <button onClick=${()=>{setShowReqForm(v=>!v);setShowPostForm(false);}} style=${'padding:12px;border-radius:10px;border:2px solid '+(showReqForm?'#f5a623':'#ddd')+';background:'+(showReqForm?'#fffbeb':'#fff')+';font-size:12px;font-weight:700;cursor:pointer;color:#92400e'}>
+                📋 + Request Transport
+              </button>
+            </div>
+
+            ${showPostForm&&html`
+              <div className="form-card fade" style="margin-bottom:16px">
+                <div className="form-head">🚛 Post Available Lorry / Transport</div>
                 <div className="form-body">
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                    <div style="grid-column:1/-1"><label className="form-label">${L(lang,'poolFrom')}</label><select className="form-select" value=${pForm.fromDistrict} onChange=${pf('fromDistrict')}>${districts.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}</select></div>
-                    <div style="grid-column:1/-1"><label className="form-label">${L(lang,'poolTo')}</label><select className="form-select" value=${pForm.toCenter} onChange=${pf('toCenter')}>${CENTERS.map(c=>html`<option key=${c.id} value=${c.id}>${c.name[lang]||c.name.en}</option>`)}</select></div>
-                    <div><label className="form-label">${L(lang,'poolDate')}</label><input className="form-inp" type="date" value=${pForm.date} onChange=${pf('date')}/></div>
-                    <div><label className="form-label">${L(lang,'poolCapacity')} (kg)</label><input className="form-inp" type="number" placeholder="500" value=${pForm.capacity} onChange=${pf('capacity')}/></div>
-                    <div style="grid-column:1/-1"><label className="form-label">${L(lang,'poolRate')} (Rs/kg)</label><input className="form-inp" type="number" placeholder="15" value=${pForm.ratePerKg} onChange=${pf('ratePerKg')}/></div>
+                    <div style="grid-column:1/-1">
+                      <label className="form-label">From District</label>
+                      <select className="form-select" value=${pForm.fromDistrict} onChange=${pf('fromDistrict')}>
+                        ${districts.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}
+                      </select>
+                    </div>
+                    <div style="grid-column:1/-1">
+                      <label className="form-label">To Economic Center</label>
+                      <select className="form-select" value=${pForm.toCenter} onChange=${pf('toCenter')}>
+                        ${CENTERS.map(c=>html`<option key=${c.id} value=${c.id}>${c.name[lang]||c.name.en}</option>`)}
+                      </select>
+                    </div>
+                    <div><label className="form-label">Date</label><input className="form-inp" type="date" value=${pForm.date} onChange=${pf('date')}/></div>
+                    <div><label className="form-label">Capacity (kg)</label><input className="form-inp" type="number" placeholder="e.g. 1000" value=${pForm.capacity} onChange=${pf('capacity')}/></div>
+                    <div style="grid-column:1/-1"><label className="form-label">Rate (Rs/kg)</label><input className="form-inp" type="number" placeholder="e.g. 15" value=${pForm.ratePerKg} onChange=${pf('ratePerKg')}/></div>
                   </div>
                   <div style="display:flex;gap:8px;margin-top:12px">
-                    <button onClick=${postPool} className="btn-view" style="flex:1">Post Load <span className="arrow">›</span></button>
-                    <button onClick=${()=>setShowForm(false)} className="btn-secondary">Cancel</button>
+                    <button onClick=${postPool} className="btn-view" style="flex:1">Post Transport ›</button>
+                    <button onClick=${()=>setShowPostForm(false)} className="btn-secondary">Cancel</button>
                   </div>
                 </div>
               </div>
             `}
-            ${pools.length===0&&html`<div style="text-align:center;padding:40px;color:#999"><div style="font-size:48px;margin-bottom:12px">🚛</div><p>${L(lang,'noPool')}</p></div>`}
+
+            ${showReqForm&&html`
+              <div className="form-card fade" style="margin-bottom:16px;border-left:4px solid #f5a623">
+                <div className="form-head" style="background:linear-gradient(135deg,#f5a623,#f59e0b)">📋 Request Transport</div>
+                <div className="form-body">
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                    <div style="grid-column:1/-1">
+                      <label className="form-label">From District</label>
+                      <select className="form-select" value=${rForm.fromDistrict} onChange=${rf('fromDistrict')}>
+                        ${districts.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}
+                      </select>
+                    </div>
+                    <div style="grid-column:1/-1">
+                      <label className="form-label">To Economic Center</label>
+                      <select className="form-select" value=${rForm.toCenter} onChange=${rf('toCenter')}>
+                        ${CENTERS.map(c=>html`<option key=${c.id} value=${c.id}>${c.name[lang]||c.name.en}</option>`)}
+                      </select>
+                    </div>
+                    <div><label className="form-label">Date Needed</label><input className="form-inp" type="date" value=${rForm.date} onChange=${rf('date')}/></div>
+                    <div><label className="form-label">Quantity (kg)</label><input className="form-inp" type="number" placeholder="e.g. 500" value=${rForm.qty} onChange=${rf('qty')}/></div>
+                    <div style="grid-column:1/-1">
+                      <label className="form-label">Crop Type</label>
+                      <select className="form-select" value=${rForm.cropType} onChange=${rf('cropType')}>
+                        ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+                      </select>
+                    </div>
+                    <div style="grid-column:1/-1">
+                      <label className="form-label">Notes</label>
+                      <input className="form-inp" placeholder="Special requirements..." value=${rForm.note} onChange=${rf('note')}/>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px;margin-top:12px">
+                    <button onClick=${postRequest} style="flex:1;background:#f5a623;color:#fff;border:none;border-radius:10px;padding:11px;font-size:13px;font-weight:800;cursor:pointer">Post Request ›</button>
+                    <button onClick=${()=>setShowReqForm(false)} className="btn-secondary">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            `}
+
+            ${pools.length===0&&html`<div style="text-align:center;padding:40px;color:#999"><div style="font-size:48px;margin-bottom:12px">🚛</div><p>No transport available. Post your lorry above!</p></div>`}
             ${pools.map(p=>{
               const center=CENTERS.find(c=>c.id===p.toCenter);
               const avail=p.capacity-p.filled;
+              const pct=Math.round(p.filled/p.capacity*100);
               return html`
-                <div key=${p.id} className="pool-card">
-                  <div style="padding:14px;border-bottom:1px solid #eee">
-                    <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:6px">
+                <div key=${p.id} className="pool-card" style="margin-bottom:12px">
+                  <div style="background:linear-gradient(135deg,#1a5c2a,#2e7d32);color:#fff;padding:14px 16px;border-radius:10px 10px 0 0">
+                    <div style="display:flex;justify-content:space-between;align-items:start">
                       <div>
-                        <p style="font-weight:800;font-size:14px">📍 ${p.fromDistrict} → ${center?.name[lang]||center?.name.en}</p>
-                        <p style="font-size:12px;color:#666">🗓 ${p.date} · 👨‍🌾 ${p.farmerName}</p>
+                        <p style="font-weight:800;font-size:14px">🚛 ${p.fromDistrict} → ${center?.name[lang]||center?.name.en}</p>
+                        <p style="font-size:11px;color:rgba(255,255,255,.75);margin-top:2px">🗓 ${p.date} · 👤 ${p.ownerName}</p>
                       </div>
-                      <div style="text-align:right"><p style="font-size:10px;color:#666">Rate</p><p style="font-size:18px;font-weight:900;color:#1a5c2a">Rs ${p.ratePerKg}<small style="font-size:11px;font-weight:400">/kg</small></p></div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:8px">
-                      <div style="flex:1;background:#e0e0e0;border-radius:8px;height:8px"><div style=${'background:#1a5c2a;border-radius:8px;height:8px;width:'+Math.round(p.filled/p.capacity*100)+'%'}></div></div>
-                      <span style="font-size:12px;color:#666;white-space:nowrap">${avail}kg free / ${p.capacity}kg</span>
+                      <div style="text-align:right">
+                        <p style="font-size:10px;color:rgba(255,255,255,.7)">Rate</p>
+                        <p style="font-size:20px;font-weight:900">Rs ${p.ratePerKg}<small style="font-size:11px;font-weight:400">/kg</small></p>
+                      </div>
                     </div>
                   </div>
-                  <div style="display:flex;gap:6px;padding:10px 14px">
-                    <a href=${'tel:'+p.phone} className="btn-view" style="flex:1;text-decoration:none;text-align:center">📞 Call Farmer <span className="arrow">›</span></a>
-                    <button onClick=${()=>{const updated=pools.map(pl=>pl.id===p.id?{...pl,filled:Math.min(pl.capacity,pl.filled+100)}:pl);LS.set('ap3_pools',updated);setPools(updated);}} className="btn-secondary">
-                      ${L(lang,'joinPool')} +100kg
-                    </button>
+                  <div style="padding:12px 16px;background:#fff">
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+                      <div style="flex:1;background:#e0e0e0;border-radius:8px;height:8px"><div style=${'background:'+(pct>80?'#c00':'#1a5c2a')+';border-radius:8px;height:8px;width:'+pct+'%'}></div></div>
+                      <span style="font-size:12px;color:#666;white-space:nowrap;font-weight:600">${avail.toLocaleString()}kg free / ${p.capacity.toLocaleString()}kg</span>
+                    </div>
+                    <div style="display:flex;gap:6px">
+                      <a href=${'tel:'+p.phone} className="btn-view" style="flex:1;text-decoration:none;text-align:center">📞 Call Now ›</a>
+                      <button onClick=${()=>{const updated=pools.map(pl=>pl.id===p.id?{...pl,filled:Math.min(pl.capacity,pl.filled+100)}:pl);LS.set('ap3_pools',updated);setPools(updated);toast('Joined +100kg!');}} className="btn-secondary">
+                        + Join 100kg
+                      </button>
+                    </div>
                   </div>
                 </div>
               `;
             })}
           </div>
         `}
+
+        ${section==='requests'&&html`
+          <div>
+            <p style="font-size:12px;color:#666;margin-bottom:12px">Farmers and buyers needing transport — lorry owners can contact them directly.</p>
+            ${requests.length===0&&html`<div style="text-align:center;padding:40px;color:#999"><div style="font-size:48px;margin-bottom:12px">📋</div><p>No transport requests yet.</p></div>`}
+            ${requests.map(r=>{
+              const center=CENTERS.find(c=>c.id===r.toCenter);
+              const cr=CROPS[r.cropType];
+              return html`
+                <div key=${r.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:12px">
+                  <div style="background:linear-gradient(135deg,#f5a623,#f59e0b);color:#fff;padding:12px 16px">
+                    <div style="display:flex;justify-content:space-between;align-items:center">
+                      <div>
+                        <p style="font-weight:800;font-size:13px">📋 ${r.fromDistrict} → ${center?.name[lang]||center?.name.en}</p>
+                        <p style="font-size:11px;color:rgba(255,255,255,.85)">${cr?.emoji} ${cr?.name[lang]||r.cropType} · ${r.qty.toLocaleString()} kg</p>
+                      </div>
+                      <span style="background:rgba(255,255,255,.25);border-radius:12px;padding:3px 10px;font-size:11px;font-weight:700">${r.status}</span>
+                    </div>
+                  </div>
+                  <div style="padding:12px 16px">
+                    <p style="font-size:12px;color:#666;margin-bottom:6px">🗓 Needed: ${r.date} · 👤 ${r.requesterName}</p>
+                    ${r.note&&html`<p style="font-size:12px;color:#333;background:#f9f9f9;border-radius:6px;padding:6px 10px;margin-bottom:8px">${r.note}</p>`}
+                    <a href=${'tel:'+r.phone} className="btn-view" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none">
+                      <span>📞 Contact ${r.requesterName}</span><span className="arrow">›</span>
+                    </a>
+                  </div>
+                </div>
+              `;
+            })}
+          </div>
+        `}
+
         ${section==='directory'&&html`
           <div>
+            <p style="font-size:12px;color:#666;margin-bottom:12px">Verified transport providers. Call directly to arrange.</p>
             ${TRANSPORT.map(tr=>html`
               <div key=${tr.id} className="transport-card fade">
                 <div className="tc-head">
@@ -1800,7 +2065,19 @@ function AdminDash({lang,user,toast}){
   },[tab]);
   const savePrices=()=>{const updated={...prices};Object.entries(edited).forEach(([center,price])=>{if(price)updated[selCrop]={...updated[selCrop],[center]:parseInt(price)};});LS.set('ap3_prices',updated);setPrices(updated);setEdited({});toast(L(lang,'pricesSaved'));};
   const broadcast=()=>{if(!alertMsg.trim())return;const a={id:'al'+Date.now(),msg:alertMsg,by:user.name,time:new Date().toLocaleString('en-LK')};const updated=[a,...alerts];LS.set('ap3_alerts',updated);setAlerts(updated);setAlertMsg('');toast(L(lang,'alertSent'));};
-  const tabs=[['prices','💰 Prices'],['analytics','📊 Analytics'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['users','👥 Users']];
+  const isPrimaryAdmin=user.isPrimary||user.id==='admin1'||user.username==='admin001';
+  const [addAdminForm,setAddAdminForm]=useState({username:'',password:'',name:'',phone:''});
+  const addAdmin=()=>{
+    if(!addAdminForm.username||!addAdminForm.password||!addAdminForm.name){toast('All fields required');return;}
+    const users=LS.get('ap3_users')||[];
+    if(users.find(u=>u.username===addAdminForm.username)){toast('Username taken');return;}
+    const nu={id:'admin'+Date.now(),username:addAdminForm.username,password:addAdminForm.password,role:'admin',name:addAdminForm.name,phone:addAdminForm.phone,isPrimary:false};
+    LS.set('ap3_users',[...users,nu]);
+    setAddAdminForm({username:'',password:'',name:'',phone:''});
+    toast('Admin account created!');
+  };
+  const tabs=[['prices','💰 Prices'],['analytics','📊 Analytics'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['users','👥 Users'],...(isPrimaryAdmin?[['addadmin','🛡 Add Admin']]:[])];
+
   return html`
     <div>
       <div style="background:linear-gradient(135deg,#1a5c2a,#2e7d32);color:#fff;padding:20px">
@@ -1918,18 +2195,62 @@ function AdminDash({lang,user,toast}){
         ${tab==='users'&&html`
           <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
             <table className="admin-table" style="width:100%">
-              <thead><tr><th>Name</th><th>Role</th><th>District</th><th>Trust</th></tr></thead>
+              <thead><tr><th>Name</th><th>Role</th><th>District</th><th>Phone</th><th>Trust</th></tr></thead>
               <tbody>
-                ${users.map(u=>{const ts=getTrustScore(u.id);return html`
+                ${(LS.get('ap3_users')||[]).map(u=>{const ts=getTrustScore(u.id);return html`
                   <tr key=${u.id}>
                     <td><p style="font-weight:700">${u.name}</p><p style="font-size:11px;color:#666">@${u.username}</p></td>
-                    <td><span style=${'font-size:11px;padding:3px 8px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':u.role==='buyer'?'background:#e3f2fd;color:#1565c0':'background:#f3e5f5;color:#6a1b9a')}>${u.role}</span></td>
+                    <td><span style=${'font-size:11px;padding:3px 8px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':u.role==='buyer'?'background:#e3f2fd;color:#1565c0':'background:#f3e5f5;color:#6a1b9a')}>${u.role}${u.isPrimary?' ★':''}</span></td>
                     <td style="font-size:12px">${u.district||'—'}</td>
+                    <td style="font-size:12px">${u.phone||'—'}</td>
                     <td style="font-size:13px;font-weight:700;color:#f5a623">${ts?'⭐ '+ts.score:' — '}</td>
                   </tr>
                 `;})}
               </tbody>
             </table>
+          </div>
+        `}
+        ${tab==='addadmin'&&isPrimaryAdmin&&html`
+          <div>
+            <div style="background:#f3e5f5;border:1px solid #ce93d8;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:12px;color:#6a1b9a">
+              <strong>🛡 Primary Admin Only:</strong> You can create additional admin accounts here. All new admins can manage prices, users, and broadcasts, but only <strong>admin001</strong> can add new admins.
+            </div>
+            <div className="form-card">
+              <div className="form-head" style="background:linear-gradient(135deg,#4a148c,#6a1b9a)">🛡 Create New Admin Account</div>
+              <div className="form-body">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                  <div style="grid-column:1/-1">
+                    <label className="form-label">Full Name</label>
+                    <input className="form-inp" placeholder="Admin full name" value=${addAdminForm.name} onChange=${e=>setAddAdminForm(p=>({...p,name:e.target.value}))}/>
+                  </div>
+                  <div>
+                    <label className="form-label">Username</label>
+                    <input className="form-inp" placeholder="admin004" value=${addAdminForm.username} onChange=${e=>setAddAdminForm(p=>({...p,username:e.target.value}))}/>
+                  </div>
+                  <div>
+                    <label className="form-label">Mobile</label>
+                    <input className="form-inp" placeholder="07XXXXXXXX" value=${addAdminForm.phone} onChange=${e=>setAddAdminForm(p=>({...p,phone:e.target.value}))}/>
+                  </div>
+                  <div style="grid-column:1/-1">
+                    <label className="form-label">Password</label>
+                    <input className="form-inp" type="password" placeholder="Secure password" value=${addAdminForm.password} onChange=${e=>setAddAdminForm(p=>({...p,password:e.target.value}))}/>
+                  </div>
+                </div>
+                <button onClick=${addAdmin} className="btn-view" style="width:100%;margin-top:14px;padding:12px;background:#6a1b9a">🛡 Create Admin Account ›</button>
+              </div>
+            </div>
+            <div style="margin-top:16px">
+              <p style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Existing Admins</p>
+              ${(LS.get('ap3_users')||[]).filter(u=>u.role==='admin').map(u=>html`
+                <div key=${u.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <div>
+                    <p style="font-weight:700">${u.name} ${u.isPrimary?'⭐':''}</p>
+                    <p style="font-size:11px;color:#666">@${u.username} · ${u.phone||'—'}</p>
+                  </div>
+                  <span style="background:#f3e5f5;color:#6a1b9a;border-radius:12px;padding:4px 10px;font-size:11px;font-weight:700">Admin</span>
+                </div>
+              `)}
+            </div>
           </div>
         `}
       </div>
