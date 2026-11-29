@@ -706,6 +706,9 @@ function AuthScreen({lang,onLogin}){
   const [otpSent,setOtpSent]=useState('');
   const [otpInput,setOtpInput]=useState('');
   const [pendingUser,setPendingUser]=useState(null);
+  const [accountCode,setAccountCode]=useState('');
+  const [codeMode,setCodeMode]=useState(false);
+  const [codeInput,setCodeInput]=useState('');
   const districts=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Polonnaruwa','Colombo','Gampaha','Kalutara','Galle','Matara','Hambantota','Ratnapura','Vavuniya','Jaffna','Ampara','Batticaloa','Trincomalee','Kilinochchi'];
   const doLogin=()=>{
     const u=(LS.get('ap3_users')||[]).find(u=>u.username===form.username&&u.password===form.password);
@@ -731,10 +734,20 @@ function AuthScreen({lang,onLogin}){
     if(otpInput.trim()===otpSent){
       const users=LS.get('ap3_users')||[];
       LS.set('ap3_users',[...users,pendingUser]);
-      onLogin(pendingUser);
+      try{setAccountCode(btoa(encodeURIComponent(JSON.stringify(pendingUser))));}catch(e){setAccountCode('');}
+      setStep('code');
     } else {
       setErr('Invalid OTP. Please try again.');
     }
+  };
+  const doCodeLogin=()=>{
+    try{
+      const u=JSON.parse(decodeURIComponent(atob(codeInput.trim())));
+      if(!u.id||!u.username||!u.role){setErr('Invalid code');return;}
+      const users=LS.get('ap3_users')||[];
+      if(!users.find(x=>x.id===u.id))LS.set('ap3_users',[...users,u]);
+      onLogin(u);
+    }catch(e){setErr('Invalid or corrupted account code');}
   };
   const f=k=>e=>setForm(p=>({...p,[k]:e.target.value}));
   const inp=(label,key,opts={})=>html`
@@ -767,6 +780,21 @@ function AuthScreen({lang,onLogin}){
           <button onClick=${doLogin} style="width:100%;margin-top:16px;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
             ${lang==='si'?'ඇතුළු වන්න →':lang==='ta'?'உள்நுழைக →':'Sign In →'}
           </button>
+          ${!codeMode&&html`
+            <button onClick=${()=>setCodeMode(true)} style="width:100%;margin-top:8px;background:transparent;border:1.5px solid #ddd;border-radius:8px;padding:10px;font-size:12px;color:#666;cursor:pointer">
+              📱 ${lang==='si'?'වෙනත් උපකරණයෙන් ලොගින්?':lang==='ta'?'வேறு சாதனத்திலிருந்து உள்நுழைய?':'Logging in from another device? Use Account Code'}
+            </button>
+          `}
+          ${codeMode&&html`
+            <div style="margin-top:10px;background:#f4f9f4;border:1.5px solid #1a5c2a;border-radius:10px;padding:12px">
+              <label className="form-label" style="color:#1a5c2a">📋 Paste Your Account Code</label>
+              <textarea style="width:100%;border:1.5px solid #ccc;border-radius:8px;padding:8px;font-size:10px;resize:none;height:72px;outline:none;font-family:monospace;margin-top:4px" placeholder="Paste your account code here…" value=${codeInput} onChange=${e=>setCodeInput(e.target.value)}></textarea>
+              <div style="display:flex;gap:8px;margin-top:8px">
+                <button onClick=${doCodeLogin} style="flex:1;background:#1a5c2a;color:#fff;border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer">Login with Code ›</button>
+                <button onClick=${()=>setCodeMode(false)} style="background:#eee;border:none;border-radius:8px;padding:10px;font-size:12px;cursor:pointer">Back</button>
+              </div>
+            </div>
+          `}
         `}
 
         ${mode==='register'&&step==='form'&&html`
@@ -843,9 +871,28 @@ function AuthScreen({lang,onLogin}){
           <p style="text-align:center;font-size:12px;color:#666;margin-top:12px;cursor:pointer" onClick=${()=>{setStep('form');setErr('');}}>← ${lang==='si'?'ආපසු යන්න':lang==='ta'?'திரும்பு':'Go back'}</p>
         `}
 
-        <p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setStep('form');setErr('');}}>
+        ${mode==='register'&&step==='code'&&html`
+          <div style="text-align:center">
+            <div style="font-size:48px;margin-bottom:10px">✅</div>
+            <h3 style="color:#1a5c2a;font-weight:900;font-size:16px">Account Created!</h3>
+            <p style="font-size:12px;color:#666;margin:6px 0 14px">Save this code to log in from <strong>any device</strong></p>
+            <div style="background:#f4f9f4;border:2px solid #1a5c2a;border-radius:10px;padding:12px;margin-bottom:10px;text-align:left">
+              <p style="font-size:9px;color:#666;font-weight:700;text-transform:uppercase;margin-bottom:4px">Your Account Code</p>
+              <div style="word-break:break-all;font-size:9px;font-family:monospace;color:#333;line-height:1.5;max-height:72px;overflow-y:auto">${accountCode}</div>
+            </div>
+            <button onClick=${()=>{try{navigator.clipboard.writeText(accountCode);}catch(e){}}; toast&&toast('Code copied!')} style="width:100%;background:#e8f5e9;color:#1a5c2a;border:1.5px solid #1a5c2a;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:10px">
+              📋 Copy Account Code
+            </button>
+            <button onClick=${()=>onLogin(pendingUser)} style="width:100%;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
+              Continue to AgriPulse ›
+            </button>
+            <p style="font-size:10px;color:#999;margin-top:10px">📌 Keep this code safe. Use "Login from another device" on the Sign In screen.</p>
+          </div>
+        `}
+
+        ${step!=='code'&&html`<p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setStep('form');setErr('');setCodeMode(false);}}>
           ${mode==='login'?(lang==='si'?'ගිණුමක් නැද්ද? ලියාපදිංචි වන්න':lang==='ta'?'கணக்கு இல்லையா? பதிவு செய்யவும்':"Don't have an account? Register"):(lang==='si'?'දැනටමත් ගිණුමක් තිබේද? ඇතුළු වන්න':lang==='ta'?'ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்':"Already have an account? Sign In")}
-        </p>
+        </p>`}
       </div>
     </div>
   `;
@@ -2088,9 +2135,16 @@ function TransportTab({lang,user,toast}){
 function AdminDash({lang,user,toast}){
   const [tab,setTab]=useState('prices');
   const [prices,setPrices]=useState(()=>LS.get('ap3_prices')||genPrices());
-  const [selCrop,setSelCrop]=useState('carrot');const [edited,setEdited]=useState({});
-  const [alertMsg,setAlertMsg]=useState('');const [alerts,setAlerts]=useState(()=>LS.get('ap3_alerts')||[]);
-  const users=LS.get('ap3_users')||[];const ads=LS.get('ap3_ads')||[];const deals=LS.get('ap3_deals')||[];const orders=LS.get('ap3_orders')||[];
+  const [selCrop,setSelCrop]=useState('carrot');
+  const [edited,setEdited]=useState({});
+  const [alertMsg,setAlertMsg]=useState('');
+  const [alerts,setAlerts]=useState(()=>LS.get('ap3_alerts')||[]);
+  const [allUsers,setAllUsers]=useState(()=>LS.get('ap3_users')||[]);
+  const [allOrders,setAllOrders]=useState(()=>LS.get('ap3_orders')||[]);
+  const [deals]=useState(()=>LS.get('ap3_deals')||[]);
+  const [ads]=useState(()=>LS.get('ap3_ads')||[]);
+  const [editUserId,setEditUserId]=useState(null);
+  const [editForm,setEditForm]=useState({});
   const chartRef=useRef();const chartInst=useRef();
   useEffect(()=>{
     if(tab!=='analytics'||!chartRef.current)return;
@@ -2101,17 +2155,48 @@ function AdminDash({lang,user,toast}){
   const savePrices=()=>{const updated={...prices};Object.entries(edited).forEach(([center,price])=>{if(price)updated[selCrop]={...updated[selCrop],[center]:parseInt(price)};});LS.set('ap3_prices',updated);setPrices(updated);setEdited({});toast(L(lang,'pricesSaved'));};
   const broadcast=()=>{if(!alertMsg.trim())return;const a={id:'al'+Date.now(),msg:alertMsg,by:user.name,time:new Date().toLocaleString('en-LK')};const updated=[a,...alerts];LS.set('ap3_alerts',updated);setAlerts(updated);setAlertMsg('');toast(L(lang,'alertSent'));};
   const isPrimaryAdmin=user.isPrimary||user.id==='admin1'||user.username==='admin001';
+
+  /* ── Add Admin ── */
   const [addAdminForm,setAddAdminForm]=useState({username:'',password:'',name:'',phone:''});
   const addAdmin=()=>{
     if(!addAdminForm.username||!addAdminForm.password||!addAdminForm.name){toast('All fields required');return;}
-    const users=LS.get('ap3_users')||[];
-    if(users.find(u=>u.username===addAdminForm.username)){toast('Username taken');return;}
+    const cur=LS.get('ap3_users')||[];
+    if(cur.find(u=>u.username===addAdminForm.username)){toast('Username taken');return;}
     const nu={id:'admin'+Date.now(),username:addAdminForm.username,password:addAdminForm.password,role:'admin',name:addAdminForm.name,phone:addAdminForm.phone,isPrimary:false};
-    LS.set('ap3_users',[...users,nu]);
-    setAddAdminForm({username:'',password:'',name:'',phone:''});
-    toast('Admin account created!');
+    const upd=[...cur,nu];LS.set('ap3_users',upd);setAllUsers(upd);
+    setAddAdminForm({username:'',password:'',name:'',phone:''});toast('Admin account created!');
   };
-  const tabs=[['prices','💰 Prices'],['analytics','📊 Analytics'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['users','👥 Users'],...(isPrimaryAdmin?[['addadmin','🛡 Add Admin']]:[])];
+
+  /* ── Add Farmer / Buyer ── */
+  const adist=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Polonnaruwa','Colombo','Gampaha','Kalutara','Galle','Matara','Hambantota','Ratnapura','Vavuniya','Jaffna','Ampara','Batticaloa','Trincomalee','Kilinochchi'];
+  const [auf2,setAuf2]=useState({username:'',password:'',name:'',address:'',town:'',district:'Welimada',nic:'',mobile:'',email:'',role:'farmer',buyerType:'center',center:'dambulla',biz:''});
+  const auf=k=>e=>setAuf2(p=>({...p,[k]:e.target.value}));
+  const addUser=()=>{
+    if(!auf2.username||!auf2.password||!auf2.name||!auf2.mobile){toast('Name, username, password and mobile required');return;}
+    const cur=LS.get('ap3_users')||[];
+    if(cur.find(u=>u.username===auf2.username)){toast('Username taken');return;}
+    const nu={id:'u'+Date.now(),username:auf2.username,password:auf2.password,name:auf2.name,address:auf2.address,town:auf2.town,district:auf2.district,nic:auf2.nic,phone:auf2.mobile,email:auf2.email,role:auf2.role,buyerType:auf2.role==='buyer'?auf2.buyerType:'',center:auf2.role==='buyer'&&auf2.buyerType==='center'?auf2.center:'',biz:auf2.biz,isPrimary:false};
+    const upd=[...cur,nu];LS.set('ap3_users',upd);setAllUsers(upd);
+    setAuf2({username:'',password:'',name:'',address:'',town:'',district:'Welimada',nic:'',mobile:'',email:'',role:'farmer',buyerType:'center',center:'dambulla',biz:''});
+    toast(`${nu.role==='farmer'?'Farmer':'Buyer'} account created!`);
+  };
+
+  /* ── Order / User management ── */
+  const deleteOrder=(id)=>{const upd=(LS.get('ap3_orders')||[]).filter(o=>o.id!==id);LS.set('ap3_orders',upd);setAllOrders(upd);toast('Order deleted');};
+  const deleteUser=(uid)=>{
+    if(uid===user.id){toast('Cannot delete your own account');return;}
+    const upd=(LS.get('ap3_users')||[]).filter(u=>u.id!==uid);LS.set('ap3_users',upd);setAllUsers(upd);toast('User deleted');
+  };
+  const startEdit=(u)=>{setEditUserId(u.id);setEditForm({name:u.name,phone:u.phone||'',district:u.district||'Welimada',town:u.town||'',address:u.address||''});};
+  const saveEdit=()=>{
+    const upd=(LS.get('ap3_users')||[]).map(u=>u.id===editUserId?{...u,...editForm}:u);
+    LS.set('ap3_users',upd);setAllUsers(upd);setEditUserId(null);toast('User updated');
+  };
+  const ef=k=>e=>setEditForm(p=>({...p,[k]:e.target.value}));
+
+  const farmers=allUsers.filter(u=>u.role==='farmer');
+  const buyers=allUsers.filter(u=>u.role==='buyer');
+  const tabs=[['prices','💰 Prices'],['analytics','📊 Analytics'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['users','👥 Users'],...(isPrimaryAdmin?[['addaccount','🛡 Add Account']]:[])];
 
   return html`
     <div>
@@ -2124,7 +2209,7 @@ function AdminDash({lang,user,toast}){
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
-          ${[['Farmers',users.filter(u=>u.role==='farmer').length,'🌱'],['Buyers',users.filter(u=>u.role==='buyer').length,'🛒'],['Ads',ads.length,'📢'],['Deals',deals.length,'🤝']].map(([l,v,i])=>html`
+          ${[['Farmers',farmers.length,'🌱'],['Buyers',buyers.length,'🛒'],['Ads',ads.length,'📢'],['Deals',deals.length,'🤝']].map(([l,v,i])=>html`
             <div key=${l} style="background:rgba(255,255,255,.15);border-radius:10px;padding:12px;text-align:center"><div style="font-size:22px">${i}</div><div style="font-size:22px;font-weight:900">${v}</div><div style="font-size:10px;color:rgba(255,255,255,.75)">${l}</div></div>
           `)}
         </div>
@@ -2166,7 +2251,7 @@ function AdminDash({lang,user,toast}){
               <div style="padding:16px"><canvas ref=${chartRef} height="140"></canvas></div>
             </div>
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
-              ${[['Total Revenue','Rs '+deals.reduce((s,d)=>s+d.lockedPrice*d.qty,0).toLocaleString(),'🤝'],['Avg Deal Size',deals.length?Math.round(deals.reduce((s,d)=>s+d.qty,0)/deals.length)+'kg':'—','📦'],['Active Farmers',users.filter(u=>u.role==='farmer').length,'🌱'],['Active Buyers',users.filter(u=>u.role==='buyer').length,'🛒']].map(([l,v,i])=>html`
+              ${[['Total Revenue','Rs '+deals.reduce((s,d)=>s+d.lockedPrice*d.qty,0).toLocaleString(),'🤝'],['Avg Deal Size',deals.length?Math.round(deals.reduce((s,d)=>s+d.qty,0)/deals.length)+'kg':'—','📦'],['Active Farmers',farmers.length,'🌱'],['Active Buyers',buyers.length,'🛒']].map(([l,v,i])=>html`
                 <div key=${l} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:14px;border-left:4px solid #1a5c2a">
                   <p style="font-size:11px;color:#666">${i} ${l}</p>
                   <p style="font-size:20px;font-weight:900;color:#1a5c2a;margin-top:4px">${v}</p>
@@ -2196,22 +2281,26 @@ function AdminDash({lang,user,toast}){
           </div>
         `}
         ${tab==='orders'&&html`
-          <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
-            <table className="admin-table" style="width:100%">
-              <thead><tr><th>Crop</th><th>Buyer</th><th>Qty</th><th>Price</th><th>Status</th></tr></thead>
-              <tbody>
-                ${orders.length===0&&html`<tr><td colSpan="5" style="text-align:center;color:#999;padding:24px">No orders yet</td></tr>`}
-                ${orders.map(o=>{const cr=CROPS[o.crop];return html`
-                  <tr key=${o.id}>
-                    <td>${cr?.emoji} ${cr?.name.en||o.crop}</td>
-                    <td style="font-size:12px">${o.buyerName}</td>
-                    <td>${o.qty}kg</td>
-                    <td><span className="price-cell" style="font-size:14px">Rs ${o.offerPrice}</span></td>
-                    <td><span style=${'font-size:11px;padding:3px 8px;border-radius:12px;font-weight:700;'+(o.status==='agreed'?'background:#e8f5e9;color:#1a5c2a':'background:#fffbeb;color:#92400e')}>${o.status}</span></td>
-                  </tr>
-                `;})}
-              </tbody>
-            </table>
+          <div>
+            <p style="font-size:12px;color:#666;margin-bottom:10px">${allOrders.length} total orders</p>
+            <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+              <table className="admin-table" style="width:100%">
+                <thead><tr><th>Crop</th><th>Buyer</th><th>Qty</th><th>Price</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                  ${allOrders.length===0&&html`<tr><td colSpan="6" style="text-align:center;color:#999;padding:24px">No orders yet</td></tr>`}
+                  ${allOrders.map(o=>{const cr=CROPS[o.crop];return html`
+                    <tr key=${o.id}>
+                      <td>${cr?.emoji} ${cr?.name.en||o.crop}</td>
+                      <td style="font-size:12px">${o.buyerName}</td>
+                      <td>${o.qty}kg</td>
+                      <td><span className="price-cell" style="font-size:13px">Rs ${o.offerPrice}</span></td>
+                      <td><span style=${'font-size:10px;padding:3px 7px;border-radius:12px;font-weight:700;'+(o.status==='agreed'||o.status==='accepted'?'background:#e8f5e9;color:#1a5c2a':'background:#fffbeb;color:#92400e')}>${o.status}</span></td>
+                      <td><button onClick=${()=>deleteOrder(o.id)} title="Delete order" style="background:#fef2f2;border:none;border-radius:6px;padding:5px 8px;cursor:pointer;color:#c00;font-size:12px;font-weight:900">✕</button></td>
+                    </tr>
+                  `;})}
+                </tbody>
+              </table>
+            </div>
           </div>
         `}
         ${tab==='deals'&&html`
@@ -2228,55 +2317,125 @@ function AdminDash({lang,user,toast}){
           </div>
         `}
         ${tab==='users'&&html`
-          <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
-            <table className="admin-table" style="width:100%">
-              <thead><tr><th>Name</th><th>Role</th><th>District</th><th>Phone</th><th>Trust</th></tr></thead>
-              <tbody>
-                ${(LS.get('ap3_users')||[]).map(u=>{const ts=getTrustScore(u.id);return html`
-                  <tr key=${u.id}>
-                    <td><p style="font-weight:700">${u.name}</p><p style="font-size:11px;color:#666">@${u.username}</p></td>
-                    <td><span style=${'font-size:11px;padding:3px 8px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':u.role==='buyer'?'background:#e3f2fd;color:#1565c0':'background:#f3e5f5;color:#6a1b9a')}>${u.role}${u.isPrimary?' ★':''}</span></td>
-                    <td style="font-size:12px">${u.district||'—'}</td>
-                    <td style="font-size:12px">${u.phone||'—'}</td>
-                    <td style="font-size:13px;font-weight:700;color:#f5a623">${ts?'⭐ '+ts.score:' — '}</td>
-                  </tr>
-                `;})}
-              </tbody>
-            </table>
+          <div>
+            <p style="font-size:12px;color:#666;margin-bottom:10px">👥 ${farmers.length} farmers · 🛒 ${buyers.length} buyers</p>
+            ${allUsers.filter(u=>u.role!=='admin').length===0&&html`
+              <div style="text-align:center;padding:40px;color:#999;background:#fff;border-radius:10px;box-shadow:var(--shadow)">
+                <div style="font-size:48px">👥</div>
+                <p style="margin-top:10px;font-size:13px">No farmers or buyers registered yet.</p>
+                ${isPrimaryAdmin?html`<p style="font-size:12px;color:#1a5c2a;margin-top:4px">Use <strong>Add Account</strong> tab to create accounts.</p>`:''}
+              </div>
+            `}
+            <div style="display:flex;flex-direction:column;gap:8px">
+              ${allUsers.filter(u=>u.role!=='admin').map(u=>html`
+                <div key=${u.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+                  ${editUserId===u.id ? html`
+                    <div style="padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;border-left:4px solid #1a5c2a">
+                      <div style="grid-column:1/-1"><input style="width:100%;border:1.5px solid #1a5c2a;border-radius:6px;padding:7px 10px;font-size:13px;box-sizing:border-box" placeholder="Full Name" value=${editForm.name} onChange=${ef('name')}/></div>
+                      <input style="border:1.5px solid #ddd;border-radius:6px;padding:7px 10px;font-size:13px;width:100%;box-sizing:border-box" placeholder="Phone" value=${editForm.phone} onChange=${ef('phone')}/>
+                      <input style="border:1.5px solid #ddd;border-radius:6px;padding:7px 10px;font-size:13px;width:100%;box-sizing:border-box" placeholder="Town" value=${editForm.town} onChange=${ef('town')}/>
+                      <div style="grid-column:1/-1"><input style="width:100%;border:1.5px solid #ddd;border-radius:6px;padding:7px 10px;font-size:13px;box-sizing:border-box" placeholder="Address" value=${editForm.address} onChange=${ef('address')}/></div>
+                      <button onClick=${saveEdit} style="background:#1a5c2a;color:#fff;border:none;border-radius:6px;padding:9px;font-size:13px;font-weight:700;cursor:pointer">✓ Save</button>
+                      <button onClick=${()=>setEditUserId(null)} style="background:#eee;border:none;border-radius:6px;padding:9px;font-size:13px;cursor:pointer">Cancel</button>
+                    </div>
+                  ` : html`
+                    <div style="padding:12px 14px;border-left:4px solid ${u.role==='farmer'?'#1a5c2a':'#1565c0'}">
+                      <div style="display:flex;justify-content:space-between;align-items:start">
+                        <div style="flex:1;min-width:0">
+                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                            <p style="font-weight:700;font-size:13px">${u.name}</p>
+                            <span style=${'font-size:10px;padding:2px 7px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':'background:#e3f2fd;color:#1565c0')}>${u.role}${u.buyerType?' · '+u.buyerType:''}</span>
+                          </div>
+                          <p style="font-size:11px;color:#666;margin-top:2px">@${u.username} · 📞 ${u.phone||'—'} · ${u.district||'—'}</p>
+                          ${u.nic?html`<p style="font-size:10px;color:#aaa;margin-top:1px">NIC: ${u.nic}</p>`:''}
+                          ${u.role==='buyer'&&u.buyerType==='center'?html`<p style="font-size:10px;color:#1565c0;margin-top:1px">EC: ${CENTERS.find(c=>c.id===u.center)?.name.en||u.center}</p>`:''}
+                        </div>
+                        <div style="display:flex;gap:5px;flex-shrink:0;margin-left:8px">
+                          <button onClick=${()=>startEdit(u)} style="background:#e8f5e9;border:none;border-radius:6px;padding:5px 9px;cursor:pointer;color:#1a5c2a;font-size:11px;font-weight:700">✏</button>
+                          <button onClick=${()=>{if(confirm('Delete '+u.name+'?'))deleteUser(u.id);}} style="background:#fef2f2;border:none;border-radius:6px;padding:5px 9px;cursor:pointer;color:#c00;font-size:11px;font-weight:700">✕</button>
+                        </div>
+                      </div>
+                    </div>
+                  `}
+                </div>
+              `)}
+            </div>
           </div>
         `}
-        ${tab==='addadmin'&&isPrimaryAdmin&&html`
+        ${tab==='addaccount'&&isPrimaryAdmin&&html`
           <div>
             <div style="background:#f3e5f5;border:1px solid #ce93d8;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:12px;color:#6a1b9a">
-              <strong>🛡 Primary Admin Only:</strong> You can create additional admin accounts here. All new admins can manage prices, users, and broadcasts, but only <strong>admin001</strong> can add new admins.
+              <strong>🛡 Primary Admin Only:</strong> Create admin, farmer, or buyer accounts directly — no OTP needed.
             </div>
-            <div className="form-card">
-              <div className="form-head" style="background:linear-gradient(135deg,#4a148c,#6a1b9a)">🛡 Create New Admin Account</div>
+
+            <!-- Create Admin -->
+            <div className="form-card" style="margin-bottom:16px">
+              <div className="form-head" style="background:linear-gradient(135deg,#4a148c,#6a1b9a)">🛡 Create Admin Account</div>
               <div className="form-body">
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                  <div style="grid-column:1/-1">
-                    <label className="form-label">Full Name</label>
-                    <input className="form-inp" placeholder="Admin full name" value=${addAdminForm.name} onChange=${e=>setAddAdminForm(p=>({...p,name:e.target.value}))}/>
-                  </div>
-                  <div>
-                    <label className="form-label">Username</label>
-                    <input className="form-inp" placeholder="admin004" value=${addAdminForm.username} onChange=${e=>setAddAdminForm(p=>({...p,username:e.target.value}))}/>
-                  </div>
-                  <div>
-                    <label className="form-label">Mobile</label>
-                    <input className="form-inp" placeholder="07XXXXXXXX" value=${addAdminForm.phone} onChange=${e=>setAddAdminForm(p=>({...p,phone:e.target.value}))}/>
-                  </div>
-                  <div style="grid-column:1/-1">
-                    <label className="form-label">Password</label>
-                    <input className="form-inp" type="password" placeholder="Secure password" value=${addAdminForm.password} onChange=${e=>setAddAdminForm(p=>({...p,password:e.target.value}))}/>
-                  </div>
+                  <div style="grid-column:1/-1"><label className="form-label">Full Name</label><input className="form-inp" placeholder="Admin full name" value=${addAdminForm.name} onChange=${e=>setAddAdminForm(p=>({...p,name:e.target.value}))}/></div>
+                  <div><label className="form-label">Username</label><input className="form-inp" placeholder="admin004" value=${addAdminForm.username} onChange=${e=>setAddAdminForm(p=>({...p,username:e.target.value}))}/></div>
+                  <div><label className="form-label">Mobile</label><input className="form-inp" placeholder="07XXXXXXXX" value=${addAdminForm.phone} onChange=${e=>setAddAdminForm(p=>({...p,phone:e.target.value}))}/></div>
+                  <div style="grid-column:1/-1"><label className="form-label">Password</label><input className="form-inp" type="password" placeholder="Secure password" value=${addAdminForm.password} onChange=${e=>setAddAdminForm(p=>({...p,password:e.target.value}))}/></div>
                 </div>
                 <button onClick=${addAdmin} className="btn-view" style="width:100%;margin-top:14px;padding:12px;background:#6a1b9a">🛡 Create Admin Account ›</button>
               </div>
             </div>
-            <div style="margin-top:16px">
-              <p style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Existing Admins</p>
-              ${(LS.get('ap3_users')||[]).filter(u=>u.role==='admin').map(u=>html`
+
+            <!-- Create Farmer / Buyer -->
+            <div className="form-card" style="margin-bottom:16px">
+              <div className="form-head" style="background:linear-gradient(135deg,#1a5c2a,#2e7d32)">👤 Create Farmer / Buyer Account</div>
+              <div className="form-body">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                  <div style="grid-column:1/-1">
+                    <label className="form-label">Role</label>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                      ${[['farmer','🌱 Farmer'],['buyer','🛒 Buyer']].map(([v,label])=>html`
+                        <label key=${v} style=${'border:2px solid '+(auf2.role===v?'#1a5c2a':'#ddd')+';background:'+(auf2.role===v?'#e8f5e9':'#fff')+';border-radius:8px;padding:10px;text-align:center;cursor:pointer;font-size:13px;font-weight:600;transition:all .2s'}>
+                          <input type="radio" name="nur" value=${v} checked=${auf2.role===v} onChange=${auf('role')} style="display:none"/> ${label}
+                        </label>
+                      `)}
+                    </div>
+                  </div>
+                  <div style="grid-column:1/-1"><label className="form-label">Full Name *</label><input className="form-inp" placeholder="Full name" value=${auf2.name} onChange=${auf('name')}/></div>
+                  <div><label className="form-label">Username *</label><input className="form-inp" placeholder="Username" value=${auf2.username} onChange=${auf('username')}/></div>
+                  <div><label className="form-label">Mobile *</label><input className="form-inp" placeholder="07XXXXXXXX" value=${auf2.mobile} onChange=${auf('mobile')}/></div>
+                  <div style="grid-column:1/-1"><label className="form-label">Password *</label><input className="form-inp" type="password" placeholder="Password" value=${auf2.password} onChange=${auf('password')}/></div>
+                  <div><label className="form-label">NIC</label><input className="form-inp" placeholder="NIC number" value=${auf2.nic} onChange=${auf('nic')}/></div>
+                  <div><label className="form-label">Town</label><input className="form-inp" placeholder="Town" value=${auf2.town} onChange=${auf('town')}/></div>
+                  <div style="grid-column:1/-1"><label className="form-label">District</label>
+                    <select className="form-select" value=${auf2.district} onChange=${auf('district')}>
+                      ${adist.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}
+                    </select>
+                  </div>
+                  ${auf2.role==='buyer'&&html`
+                    <div style="grid-column:1/-1">
+                      <label className="form-label">Buyer Type</label>
+                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                        ${[['center','🏪 EC Buyer'],['external','🏨 External Buyer']].map(([v,label])=>html`
+                          <label key=${v} style=${'border:2px solid '+(auf2.buyerType===v?'#1a5c2a':'#ddd')+';background:'+(auf2.buyerType===v?'#e8f5e9':'#fff')+';border-radius:8px;padding:9px;text-align:center;cursor:pointer;font-size:12px;font-weight:600'}>
+                            <input type="radio" name="nbt" value=${v} checked=${auf2.buyerType===v} onChange=${auf('buyerType')} style="display:none"/> ${label}
+                          </label>
+                        `)}
+                      </div>
+                    </div>
+                    ${auf2.buyerType==='center'&&html`
+                      <div style="grid-column:1/-1"><label className="form-label">Economic Center</label>
+                        <select className="form-select" value=${auf2.center} onChange=${auf('center')}>
+                          ${CENTERS.map(c=>html`<option key=${c.id} value=${c.id}>${c.name.en}</option>`)}
+                        </select>
+                      </div>
+                    `}
+                  `}
+                </div>
+                <button onClick=${addUser} className="btn-view" style="width:100%;margin-top:14px;padding:12px">👤 Create Account ›</button>
+              </div>
+            </div>
+
+            <!-- Existing Admins -->
+            <div>
+              <p style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Existing Admins (${allUsers.filter(u=>u.role==='admin').length})</p>
+              ${allUsers.filter(u=>u.role==='admin').map(u=>html`
                 <div key=${u.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                   <div>
                     <p style="font-weight:700">${u.name} ${u.isPrimary?'⭐':''}</p>
