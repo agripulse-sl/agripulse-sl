@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script crossorigin src="https://cdn.jsdelivr.net/npm/react@17.0.2/umd/react.development.js"></script>
-<script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@17.0.2/umd/react-dom.development.js"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react@17.0.2/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@17.0.2/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.js"></script>
 <style>
 /* ═══ PROFESSIONAL DDEC DESIGN SYSTEM ═══ */
@@ -220,7 +220,9 @@ body{background:var(--g-xlight);font-family:'Segoe UI',system-ui,sans-serif;colo
 <script>
 function apErr(label,e){var r=document.getElementById('root');if(r)r.innerHTML='<div style="padding:28px;font-family:monospace;background:#fef2f2;color:#991b1b;border:3px solid #fca5a5;margin:28px;border-radius:14px"><h2 style="font-family:sans-serif;margin:0 0 14px">🚨 '+label+'</h2><pre style="white-space:pre-wrap;font-size:12px">'+String(e)+(e&&e.stack?'\n\n'+e.stack:'')+'</pre></div>';}
 const {useState,useEffect,useRef}=React;
-const html=htm.bind(React.createElement);
+function cssToObj(str){const obj={};str.split(';').forEach(rule=>{const idx=rule.indexOf(':');if(idx<1)return;const prop=rule.slice(0,idx).trim();const val=rule.slice(idx+1).trim();if(!prop||!val)return;obj[prop.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=val;});return obj;}
+function h(type,props,...children){if(props&&typeof props.style==='string'){props=Object.assign({},props,{style:cssToObj(props.style)});}return React.createElement(type,props,...children);}
+const html=htm.bind(h);
 
 /* ═══ DATA ═══ */
 const CROPS={
