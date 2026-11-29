@@ -15,6 +15,9 @@
 <script crossorigin src="https://cdn.jsdelivr.net/npm/react@17.0.2/umd/react.production.min.js"></script>
 <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@17.0.2/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.js"></script>
+<!-- Firebase (free Firestore for cross-device sync) -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 <style>
 /* ═══ PROFESSIONAL DDEC DESIGN SYSTEM ═══ */
 :root{
@@ -188,6 +191,7 @@ body{background:var(--g-xlight);font-family:'Segoe UI',system-ui,sans-serif;colo
 /* ── Misc ── */
 .fade{animation:fadeIn .3s ease}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{opacity:.3;width:30%}50%{opacity:1;width:100%}}
 .badge-a{background:#e8f5e9;color:#1a5c2a;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px}
 .badge-b{background:#e3f2fd;color:#1565c0;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px}
 .badge-c{background:#f5f5f5;color:#424242;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px}
@@ -599,7 +603,62 @@ const DIST_COORDS={
 };
 function hashV(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))&0xFFFFFF;return 0.88+(h%25)/100;}
 function genPrices(){const p={};Object.keys(CROPS).forEach(k=>{p[k]={};CENTERS.forEach(c=>{p[k][c.id]=Math.round(CROPS[k].price*c.factor*hashV(k+c.id));});});return p;}
-const LS={get:k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch{return null;}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
+/* ═══ FIREBASE CONFIG ═══
+   Setup (one-time, 2 min):
+   1. Go to https://console.firebase.google.com
+   2. Create project → Firestore Database → Start in TEST MODE
+   3. Project Settings (⚙) → Your apps → </> Web → Register app → copy config below
+   ════════════════════════════════════════════════════════════ */
+const FB_CONFIG={
+  apiKey:"AIzaSyA9zoJQquRAcW9zI9ko7XtOXpcF3OYdhj8",
+  authDomain:"agripulse-sl.firebaseapp.com",
+  projectId:"agripulse-sl",
+  storageBucket:"agripulse-sl.firebasestorage.app",
+  messagingSenderId:"938882210187",
+  appId:"1:938882210187:web:9de38c50dbf4033f40378e",
+};
+/* ══════════════════════════════════════════════════════════ */
+
+let _fbdb=null;
+(function(){
+  try{
+    if(FB_CONFIG.projectId==='PASTE_projectId_HERE'){console.info('AgriPulse: Firebase not configured — using localStorage only');return;}
+    firebase.initializeApp(FB_CONFIG);
+    _fbdb=firebase.firestore();
+    console.info('AgriPulse: Firebase connected ✓');
+  }catch(e){console.warn('Firebase init error:',e);}
+})();
+
+/* In-memory cache — all data lives here at runtime */
+const _cache={};
+
+/* Load all data from Firestore into cache (called once at startup) */
+async function _loadCache(){
+  if(_fbdb){
+    try{
+      const snap=await _fbdb.collection('agripulse').doc('v3').get();
+      if(snap.exists)Object.assign(_cache,snap.data());
+      return;
+    }catch(e){console.warn('Firebase load failed, using localStorage:',e);}
+  }
+  /* Fallback: seed cache from localStorage */
+  ['ap3_v','ap3_users','ap3_prices','ap3_ads','ap3_orders','ap3_alerts','ap3_deals','ap3_ratings','ap3_pools','ap3_transport_requests','ap3_lang','ap3_user'].forEach(k=>{
+    try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);}catch{}
+  });
+}
+
+/* LS helper — reads from cache, writes to cache + localStorage + Firebase */
+const LS={
+  get(k){return _cache[k]!==undefined?_cache[k]:null;},
+  set(k,v){
+    _cache[k]=v;
+    try{localStorage.setItem(k,JSON.stringify(v));}catch{}
+    if(_fbdb){
+      _fbdb.collection('agripulse').doc('v3').set({[k]:v},{merge:true})
+        .catch(e=>console.warn('Firebase write failed:',e));
+    }
+  }
+};
 function getTrustScore(id){const r=(LS.get('ap3_ratings')||[]).filter(x=>x.ratedId===id);if(!r.length)return null;return{score:Math.round(r.reduce((s,x)=>s+x.stars,0)/r.length*10)/10,count:r.length};}
 const L=(lang,key)=>({
   en:{logout:'Logout',demo:'Demo accounts',tabCrops:'My Crops',tabAds:'My Ads',tabGuide:'Crop Guide',tabWeather:'Weather',tabSupply:'Supply',tabMarket:'Marketplace',tabNego:'My Deals',tabBSupply:'Supply Data',tabBWeather:'Weather',tabTransport:'Transport',addCrop:'Add Crop',postAd:'Post Ad',gradeLabel:'Quality Grade',packLabel:'Packaging',photoLabel:'Harvest Photo (optional)',commLabel:'EC Commission (10%)',netPay:'Net to Farmer',payTerms:'Payment Terms',spotCash:'💵 Spot Cash on Pickup',bankTransfer:'🏦 Instant Bank Transfer',creditDays:'📆 7-Day Credit',confirmDeal:'🔒 Lock Price & Confirm Deal',dealSlip:'Digital Deal Slip',printSlip:'Print',dealConfirmed:'✓ Deal Confirmed',breakEven:'Break-Even',costAnalysis:'Production Cost Analysis',transportTitle:'Transport Directory',addPool:'Post Lorry Load',noPool:'No shared lorry loads yet.',lorryDir:'Verified Transport Providers',poolPosted:'Posted!',joinPool:'Join',ratePartner:'Rate Partner',submitRating:'Submit Rating',ratingDone:'Rating submitted!',noCrops:'No crops added. Click Add Crop to start.',noAds:'No ads posted.',cropAdded:'Crop added!',lossUpdated:'Loss updated',adPosted:'Ad posted!',orderPlaced:'Order placed!',alertSent:'Alert sent!',pricesSaved:'Prices updated!',messageSent:'Sent',section_grow:'Growing Conditions',section_fert:'Fertilizer',section_pest:'Pest & Disease',section_harvest:'Harvest',lowRisk:'Low Risk',modRisk:'Moderate Risk',highRisk:'High Risk',selectDist:'Select District',forecast7:'7-Day Forecast',updateLoss:'Update Loss',cropLossPct:'% crop damaged',gradeA:'Grade A — Export / Supermarket',gradeB:'Grade B — Standard Wholesale',gradeC:'Grade C — Mixed / Smaller Sizes',cratesPack:'🟢 Plastic Crates — Zero Wastage',sacksPack:'📦 Gunny / Polysacks — 5% deduction',estProfit:'Est. Profit',estLoss:'Below Break-Even',poolFrom:'From District',poolTo:'To Economic Center',poolDate:'Transport Date',poolCapacity:'Available (kg)',poolRate:'Rate (Rs/kg)',yourRating:'Your Rating',trustScore:'Trust Score',updatePrices:'Update Prices',broadcast:'Broadcast Alert',manageUsers:'Users',analytics:'Analytics',marketplace:'Harvest Marketplace',activeNego:'Active Negotiations'},
@@ -706,9 +765,6 @@ function AuthScreen({lang,onLogin}){
   const [otpSent,setOtpSent]=useState('');
   const [otpInput,setOtpInput]=useState('');
   const [pendingUser,setPendingUser]=useState(null);
-  const [accountCode,setAccountCode]=useState('');
-  const [codeMode,setCodeMode]=useState(false);
-  const [codeInput,setCodeInput]=useState('');
   const districts=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Polonnaruwa','Colombo','Gampaha','Kalutara','Galle','Matara','Hambantota','Ratnapura','Vavuniya','Jaffna','Ampara','Batticaloa','Trincomalee','Kilinochchi'];
   const doLogin=()=>{
     const u=(LS.get('ap3_users')||[]).find(u=>u.username===form.username&&u.password===form.password);
@@ -734,20 +790,10 @@ function AuthScreen({lang,onLogin}){
     if(otpInput.trim()===otpSent){
       const users=LS.get('ap3_users')||[];
       LS.set('ap3_users',[...users,pendingUser]);
-      try{setAccountCode(btoa(encodeURIComponent(JSON.stringify(pendingUser))));}catch(e){setAccountCode('');}
-      setStep('code');
+      onLogin(pendingUser);
     } else {
       setErr('Invalid OTP. Please try again.');
     }
-  };
-  const doCodeLogin=()=>{
-    try{
-      const u=JSON.parse(decodeURIComponent(atob(codeInput.trim())));
-      if(!u.id||!u.username||!u.role){setErr('Invalid code');return;}
-      const users=LS.get('ap3_users')||[];
-      if(!users.find(x=>x.id===u.id))LS.set('ap3_users',[...users,u]);
-      onLogin(u);
-    }catch(e){setErr('Invalid or corrupted account code');}
   };
   const f=k=>e=>setForm(p=>({...p,[k]:e.target.value}));
   const inp=(label,key,opts={})=>html`
@@ -780,21 +826,6 @@ function AuthScreen({lang,onLogin}){
           <button onClick=${doLogin} style="width:100%;margin-top:16px;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
             ${lang==='si'?'ඇතුළු වන්න →':lang==='ta'?'உள்நுழைக →':'Sign In →'}
           </button>
-          ${!codeMode&&html`
-            <button onClick=${()=>setCodeMode(true)} style="width:100%;margin-top:8px;background:transparent;border:1.5px solid #ddd;border-radius:8px;padding:10px;font-size:12px;color:#666;cursor:pointer">
-              📱 ${lang==='si'?'වෙනත් උපකරණයෙන් ලොගින්?':lang==='ta'?'வேறு சாதனத்திலிருந்து உள்நுழைய?':'Logging in from another device? Use Account Code'}
-            </button>
-          `}
-          ${codeMode&&html`
-            <div style="margin-top:10px;background:#f4f9f4;border:1.5px solid #1a5c2a;border-radius:10px;padding:12px">
-              <label className="form-label" style="color:#1a5c2a">📋 Paste Your Account Code</label>
-              <textarea style="width:100%;border:1.5px solid #ccc;border-radius:8px;padding:8px;font-size:10px;resize:none;height:72px;outline:none;font-family:monospace;margin-top:4px" placeholder="Paste your account code here…" value=${codeInput} onChange=${e=>setCodeInput(e.target.value)}></textarea>
-              <div style="display:flex;gap:8px;margin-top:8px">
-                <button onClick=${doCodeLogin} style="flex:1;background:#1a5c2a;color:#fff;border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer">Login with Code ›</button>
-                <button onClick=${()=>setCodeMode(false)} style="background:#eee;border:none;border-radius:8px;padding:10px;font-size:12px;cursor:pointer">Back</button>
-              </div>
-            </div>
-          `}
         `}
 
         ${mode==='register'&&step==='form'&&html`
@@ -871,28 +902,9 @@ function AuthScreen({lang,onLogin}){
           <p style="text-align:center;font-size:12px;color:#666;margin-top:12px;cursor:pointer" onClick=${()=>{setStep('form');setErr('');}}>← ${lang==='si'?'ආපසු යන්න':lang==='ta'?'திரும்பு':'Go back'}</p>
         `}
 
-        ${mode==='register'&&step==='code'&&html`
-          <div style="text-align:center">
-            <div style="font-size:48px;margin-bottom:10px">✅</div>
-            <h3 style="color:#1a5c2a;font-weight:900;font-size:16px">Account Created!</h3>
-            <p style="font-size:12px;color:#666;margin:6px 0 14px">Save this code to log in from <strong>any device</strong></p>
-            <div style="background:#f4f9f4;border:2px solid #1a5c2a;border-radius:10px;padding:12px;margin-bottom:10px;text-align:left">
-              <p style="font-size:9px;color:#666;font-weight:700;text-transform:uppercase;margin-bottom:4px">Your Account Code</p>
-              <div style="word-break:break-all;font-size:9px;font-family:monospace;color:#333;line-height:1.5;max-height:72px;overflow-y:auto">${accountCode}</div>
-            </div>
-            <button onClick=${()=>{try{navigator.clipboard.writeText(accountCode).then(()=>{if(toast)toast('Code copied!');});}catch(e){if(toast)toast('Code copied!');}}} style="width:100%;background:#e8f5e9;color:#1a5c2a;border:1.5px solid #1a5c2a;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:10px">
-              📋 Copy Account Code
-            </button>
-            <button onClick=${()=>onLogin(pendingUser)} style="width:100%;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
-              Continue to AgriPulse ›
-            </button>
-            <p style="font-size:10px;color:#999;margin-top:10px">📌 Keep this code safe. Use "Login from another device" on the Sign In screen.</p>
-          </div>
-        `}
-
-        ${step!=='code'&&html`<p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setStep('form');setErr('');setCodeMode(false);}}>
+        <p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setStep('form');setErr('');}}>
           ${mode==='login'?(lang==='si'?'ගිණුමක් නැද්ද? ලියාපදිංචි වන්න':lang==='ta'?'கணக்கு இல்லையா? பதிவு செய்யவும்':"Don't have an account? Register"):(lang==='si'?'දැනටමත් ගිණුමක් තිබේද? ඇතුළු වන්න':lang==='ta'?'ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்':"Already have an account? Sign In")}
-        </p>`}
+        </p>
       </div>
     </div>
   `;
@@ -2156,6 +2168,35 @@ function AdminDash({lang,user,toast}){
   const broadcast=()=>{if(!alertMsg.trim())return;const a={id:'al'+Date.now(),msg:alertMsg,by:user.name,time:new Date().toLocaleString('en-LK')};const updated=[a,...alerts];LS.set('ap3_alerts',updated);setAlerts(updated);setAlertMsg('');toast(L(lang,'alertSent'));};
   const isPrimaryAdmin=user.isPrimary||user.id==='admin1'||user.username==='admin001';
 
+  /* ── Export / Import users ── */
+  const exportUsers=()=>{
+    const data=JSON.stringify({ap3_users:LS.get('ap3_users')||[],exported:new Date().toISOString()},null,2);
+    const a=document.createElement('a');
+    a.href='data:application/json;charset=utf-8,'+encodeURIComponent(data);
+    a.download='agripulse-users-'+Date.now()+'.json';
+    a.click();
+    toast('Users exported!');
+  };
+  const importUsers=(e)=>{
+    const file=e.target.files[0];if(!file)return;
+    const reader=new FileReader();
+    reader.onload=(ev)=>{
+      try{
+        const parsed=JSON.parse(ev.target.result);
+        const incoming=parsed.ap3_users||parsed;
+        if(!Array.isArray(incoming)){toast('Invalid file');return;}
+        const existing=LS.get('ap3_users')||[];
+        const merged=[...existing];
+        let added=0;
+        incoming.forEach(u=>{if(u.id&&u.username&&!merged.find(x=>x.id===u.id)){merged.push(u);added++;}});
+        LS.set('ap3_users',merged);setAllUsers(merged);
+        toast(added+' new user'+(added===1?'':'s')+' imported!');
+      }catch(err){toast('Import failed — invalid file');}
+    };
+    reader.readAsText(file);
+    e.target.value='';
+  };
+
   /* ── Add Admin ── */
   const [addAdminForm,setAddAdminForm]=useState({username:'',password:'',name:'',phone:''});
   const addAdmin=()=>{
@@ -2588,10 +2629,31 @@ function Toast({msg,onDone}){
 
 /* ═══ APP ROOT ═══ */
 function App(){
-  const [lang,setLang]=useState(()=>LS.get('ap3_lang')||null);
-  const [user,setUser]=useState(()=>LS.get('ap3_user')||null);
+  const [dbReady,setDbReady]=useState(false);
+  const [lang,setLang]=useState(null);
+  const [user,setUser]=useState(null);
   const [toast,setToast]=useState('');
-  useEffect(()=>{try{initStorage();}catch(e){apErr('initStorage failed',e);}});
+
+  useEffect(()=>{
+    _loadCache().then(()=>{
+      try{initStorage();}catch(e){apErr('initStorage failed',e);}
+      setLang(LS.get('ap3_lang')||null);
+      setUser(LS.get('ap3_user')||null);
+      setDbReady(true);
+    });
+  },[]);
+
+  if(!dbReady)return html`
+    <div style="display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;gap:14px;background:#f4f9f4">
+      <div style="font-size:52px">🌾</div>
+      <div style="font-size:20px;font-weight:800;color:#1a5c2a">AgriPulse SL</div>
+      <div style="font-size:13px;color:#888">${_fbdb?'Connecting to database…':'Loading…'}</div>
+      <div style="width:48px;height:4px;background:#e0e0e0;border-radius:2px;overflow:hidden;margin-top:4px">
+        <div style="height:100%;background:#1a5c2a;border-radius:2px;animation:pulse 1.2s ease-in-out infinite"></div>
+      </div>
+    </div>
+  `;
+
   const showToast=msg=>setToast(msg);
   const login=u=>{LS.set('ap3_user',u);setUser(u);};
   const logout=()=>{LS.set('ap3_user',null);setUser(null);};
