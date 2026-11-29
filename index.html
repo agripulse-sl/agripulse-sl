@@ -252,6 +252,43 @@ const CROPS={
   ash_plantain:{name:{en:'Ash Plantain',si:'ලීඹ කෙසෙල්',ta:'வாழைக்காய்'},emoji:'🍌',days:300,yield:20000,zone:'Low-country',price:50,perAcre:95000,breakEven:28},
   waterspinach:{name:{en:'Water Spinach',si:'කංකුං',ta:'வெட்டிலைக் கீரை'},emoji:'🥬',days:30,yield:3000,zone:'Low-country',price:80,perAcre:65000,breakEven:42},
 };
+/* ═══ DOA Crop Guide Data (34 crops · Department of Agriculture Sri Lanka) ═══ */
+const DOA_CROPS=[
+  {id:'cabbage',img:'https://doa.gov.lk/wp-content/uploads/2020/05/cabbage.png',en:'Cabbage',si:'ගෝවා',ta:'கோவா',zone:'Up-country',days:75,v:'KY Cross F1, Green Coronet, Supera Vantage, Super Tropical',c:'Cool climate; 800–2000m; 15–22°C',soil:'Sandy loam; pH 6.0–6.5; well-drained',sp:'45cm × 45cm',y:'20,000–25,000 kg/ha',h:'60–90 days after transplanting',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-cabbage/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-cabbage/'},
+  {id:'radish',img:'https://doa.gov.lk/wp-content/uploads/2021/12/radish.png',en:'Radish',si:'රාබු',ta:'முள்ளங்கி',zone:'Up/Mid',days:35,v:'Beeralu Rabu, Poona Rabu, Japanese White',c:'Cool to warm; most elevations',soil:'Sandy loam; pH 6.0–7.0; fine-textured',sp:'30cm × 15cm',y:'10,000–15,000 kg/ha',h:'30–45 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-raddish/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-raddish/'},
+  {id:'carrot',img:'https://doa.gov.lk/wp-content/uploads/2020/05/carrot.png',en:'Carrot',si:'කැරට්',ta:'கரட்',zone:'Up-country',days:90,v:'Nantes, Chantenay, Royal Chantenay, Topweight',c:'Cool; 1000–2000m; 15–20°C',soil:'Sandy loam; pH 6.0–6.8; deep & loose',sp:'30cm × 10cm',y:'15,000–20,000 kg/ha',h:'90–100 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-carrot/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-carrot/'},
+  {id:'tomato',img:'https://doa.gov.lk/wp-content/uploads/2020/05/tomato.png',en:'Tomato',si:'තක්කාලි',ta:'தக்காளி',zone:'Mid/Low',days:75,v:'T-245, Thilina, Lanka Sour, Platinum, Ravi',c:'20–27°C; all zones with irrigation',soil:'Loam; pH 6.0–7.0; well-drained',sp:'90cm × 60cm',y:'20,000–30,000 kg/ha',h:'70–80 days after transplanting',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-tomato/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-tomato/'},
+  {id:'capsicum',img:'https://doa.gov.lk/wp-content/uploads/2020/05/cappsicum.png',en:'Capsicum',si:'මාළු මිරිස්',ta:'கறிமிளகாய்',zone:'Mid-country',days:90,v:'Meenmutti, MRC-1, California Wonder',c:'20–28°C; mid elevations',soil:'Fertile loam; pH 6.0–7.0',sp:'60cm × 45cm',y:'8,000–12,000 kg/ha',h:'70–90 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-capsicum/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-capsicum/'},
+  {id:'brinjal',img:'https://doa.gov.lk/wp-content/uploads/2020/05/brinjal.png',en:'Brinjal',si:'වම්බටු',ta:'கத்தரி',zone:'Low/Mid',days:100,v:'Lolitha, Padmini, SM-164, Thinneweli Purple',c:'25–35°C; low to mid elevations',soil:'Loam; pH 6.0–7.0; well-drained',sp:'90cm × 90cm',y:'10,000–20,000 kg/ha',h:'60–90 days after transplanting',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-brinjal/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-brinjal/'},
+  {id:'okra',img:'https://doa.gov.lk/wp-content/uploads/2020/05/okra.png',en:'Okra',si:'බණ්ඩක්කා',ta:'வெண்டி',zone:'Low-country',days:55,v:'Haritha, Crimson Spineless, B-1, Green Fingers',c:'Warm; 25–35°C; low elevations',soil:'Sandy loam; pH 6.0–7.0',sp:'60cm × 30cm',y:'8,000–12,000 kg/ha',h:'50–60 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-okra/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-okra/'},
+  {id:'beans',img:'https://doa.gov.lk/wp-content/uploads/2020/05/beans.png',en:'Beans',si:'බෝංචි',ta:'போஞ்சி',zone:'Up/Mid',days:65,v:'Maxibel, Blue Lake, Kentucky Wonder, Wade',c:'Cool to warm; 15–25°C',soil:'Well-drained loam; pH 6.0–6.5',sp:'30cm × 20cm',y:'5,000–8,000 kg/ha',h:'60–70 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-bean/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-bean/'},
+  {id:'winged_bean',img:'https://doa.gov.lk/wp-content/uploads/2020/05/winged_bean.png',en:'Winged Bean',si:'දඹල',ta:'சிறகவரை',zone:'Low-country',days:65,v:'Local varieties, Bogor',c:'Warm humid; 25–32°C',soil:'Loamy; pH 5.5–7.0',sp:'90cm × 90cm',y:'3,000–5,000 kg/ha pods',h:'60–80 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-winged-bean/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-winged-bean/'},
+  {id:'yard_long_bean',img:'https://doa.gov.lk/wp-content/uploads/2020/05/mekaral.png',en:'Yard Long Bean',si:'මෑ',ta:'பயற்றை',zone:'Low-country',days:55,v:'Hawkeye, Local Yardlong',c:'Warm humid; 25–35°C',soil:'Well-drained loam; pH 6.0–6.8',sp:'60cm × 15cm',y:'5,000–8,000 kg/ha',h:'50–60 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-yard-long-bean/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-yard-long-bean/'},
+  {id:'pumpkin',img:'https://doa.gov.lk/wp-content/uploads/2020/05/pumpkin.png',en:'Pumpkin',si:'වට්ටක්කා',ta:'பூசனி',zone:'Low/Mid',days:110,v:'Local Yellow, Green Hubbard, Butternut',c:'25–35°C; dry to wet zones',soil:'Loamy; pH 6.0–7.0',sp:'2m × 2m',y:'15,000–20,000 kg/ha',h:'90–120 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-pumpkin/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-pumpkin/'},
+  {id:'potato',img:'https://doa.gov.lk/wp-content/uploads/2020/05/potato.png',en:'Potato',si:'අර්තාපල්',ta:'உருளைக்கிழங்கு',zone:'Up-country',days:100,v:'Granola, Desiree, Spunta, Nicola',c:'Cool; 1000–2500m; 15–20°C',soil:'Loam; pH 5.5–6.5; well-drained',sp:'75cm × 25cm',y:'15,000–25,000 kg/ha',h:'90–120 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-potato/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-potato/'},
+  {id:'cucumber',img:'https://doa.gov.lk/wp-content/uploads/2020/05/cu.png',en:'Cucumber',si:'පිපිඤ්ඤා',ta:'வெள்ளரி',zone:'Low/Mid',days:60,v:'Poinsett, Ashley, GS-1, Sumanapala',c:'20–30°C; warm climate',soil:'Sandy loam; pH 6.0–7.0',sp:'60cm × 45cm',y:'15,000–20,000 kg/ha',h:'50–60 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-cucumber/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-cucumber/'},
+  {id:'snake_gourd',img:'https://doa.gov.lk/wp-content/uploads/2020/05/pathola.png',en:'Snake Gourd',si:'පතෝල',ta:'புடோல்',zone:'Low/Mid',days:65,v:'Long White, Local Green',c:'Warm humid; 25–35°C',soil:'Loamy; pH 6.0–7.0',sp:'1.5m × 1.5m',y:'10,000–15,000 kg/ha',h:'50–70 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-snake-gourd/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-snake-gourd/'},
+  {id:'luffa',img:'https://doa.gov.lk/wp-content/uploads/2020/05/luffa.png',en:'Luffa',si:'වැටකොළු',ta:'பீர்க்கு',zone:'Low/Mid',days:60,v:'Local, White Luffa',c:'Warm humid; 25–35°C',soil:'Well-drained loam; pH 6.0–7.0',sp:'1m × 1m',y:'8,000–12,000 kg/ha',h:'50–70 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-luffa/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-luffa/'},
+  {id:'bitter_gourd',img:'https://doa.gov.lk/wp-content/uploads/2020/05/bitter.png',en:'Bitter Gourd',si:'කරවිල',ta:'பாகல்',zone:'All zones',days:70,v:'MC-43, White, Green Long, Country',c:'25–35°C; most zones',soil:'Sandy loam; pH 6.0–7.0',sp:'1.5m × 1m',y:'8,000–12,000 kg/ha',h:'60–80 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-bitter-gourd/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-bitter-gourd/'},
+  {id:'beet_root',img:'https://doa.gov.lk/wp-content/uploads/2020/05/beet.png',en:'Beetroot',si:'බීට් රූට්',ta:'பிற்றூட்',zone:'Up-country',days:70,v:'Detroit Dark Red, Crimson Globe, Chioggia',c:'Cool; 1000–2000m; 15–22°C',soil:'Sandy loam; pH 6.0–7.0',sp:'30cm × 15cm',y:'15,000–20,000 kg/ha',h:'60–80 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-beet-root/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-beet-root/'},
+  {id:'mushroom',img:'https://doa.gov.lk/wp-content/uploads/2020/05/mus.png',en:'Mushroom',si:'බිම්මල්',ta:'காளான்',zone:'All zones',days:30,v:'Oyster (Pleurotus), Paddy Straw, Button',c:'20–30°C; controlled environment',soil:'Substrate-based (paddy straw/sawdust)',sp:'N/A — bag cultivation',y:'50–100 kg/100kg substrate',h:'20–30 days per flush',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-mushroom/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-mushroom/'},
+  {id:'cassava',img:'https://doa.gov.lk/wp-content/uploads/2020/05/cassava.png',en:'Cassava',si:'මඤ්ඤොක්කා',ta:'மரவள்ளி',zone:'Low-country',days:270,v:'MU-51, Suranimala, Golden Yellow, Laalamba',c:'Warm; 25–35°C; dry zones',soil:'Sandy loam; pH 5.5–7.0; tolerates poor soil',sp:'1m × 1m',y:'20,000–40,000 kg/ha',h:'9–12 months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-cassava/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-cassava/'},
+  {id:'sweet_potato',img:'https://doa.gov.lk/wp-content/uploads/2020/05/sweet_potato.png',en:'Sweet Potato',si:'බතල',ta:'வற்றாளை',zone:'Low/Mid',days:120,v:'Local, IARI-25, Wariyapola Red',c:'20–30°C; warm zones',soil:'Sandy loam; pH 5.5–6.5',sp:'60cm × 30cm',y:'15,000–20,000 kg/ha',h:'90–120 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-sweet-potato/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-sweet-potato/'},
+  {id:'leeks',img:'https://doa.gov.lk/wp-content/uploads/2020/07/fresh-green-leek-isolated-white-background_33736-818.jpg',en:'Leeks',si:'ලීක්ස්',ta:'லீக்ஸ்',zone:'Up-country',days:110,v:'Blue de Solaise, Titan, Local',c:'Cool; 1000–2000m; 12–20°C',soil:'Fertile loam; pH 6.0–7.0',sp:'30cm × 15cm',y:'8,000–12,000 kg/ha',h:'90–120 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-leeks/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-leeks/'},
+  {id:'yams',img:'https://doa.gov.lk/wp-content/uploads/2020/11/yams.jpg',en:'Yams',si:'වැල් අල',ta:'கருணைக்கிழங்கு',zone:'Low-country',days:270,v:'Local varieties (Dioscorea alata)',c:'Warm humid; 25–32°C',soil:'Deep fertile loam; pH 5.5–6.5',sp:'1m × 1m',y:'10,000–20,000 kg/ha',h:'9–12 months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-yams/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-yams/'},
+  {id:'innala',img:'https://doa.gov.lk/wp-content/uploads/2020/11/innala.jpg',en:'Innala',si:'ඉන්නල',ta:'சிறு கிழங்கு',zone:'Low-country',days:180,v:'Local varieties (Solenostemon rotundifolius)',c:'Warm; 25–35°C',soil:'Sandy loam; pH 5.5–6.5; well-drained',sp:'60cm × 60cm',y:'8,000–15,000 kg/ha',h:'6–9 months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-innala/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-innala/'},
+  {id:'kiri_ala',img:'https://doa.gov.lk/wp-content/uploads/2020/11/kiriala.jpg',en:'Kiri Ala',si:'කිරි අල',ta:'சேம்பு',zone:'Low/Mid',days:180,v:'Local varieties (Colocasia esculenta)',c:'Warm humid; 20–30°C; tolerates shade',soil:'Fertile moist soil; pH 5.5–7.0',sp:'90cm × 90cm',y:'10,000–20,000 kg/ha',h:'6–9 months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-kiri-ala/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-kiri-ala/'},
+  {id:'ela_batu',img:'https://doa.gov.lk/wp-content/uploads/2020/11/elabatu.jpg',en:'Ela Batu',si:'එළබටු',ta:'வட்டுக்கத்தரி',zone:'Low-country',days:180,v:'Local varieties (Solanum torvum)',c:'Warm; 25–35°C; dry to humid',soil:'Sandy loam; pH 6.0–7.0',sp:'1m × 1m',y:'5,000–10,000 kg/ha',h:'6+ months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-ela-batu/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-ela-batu/'},
+  {id:'kekiri',img:'https://doa.gov.lk/wp-content/uploads/2020/11/kekiri.jpg',en:'Kekiri',si:'කැකිරි',ta:'கெகிரி',zone:'Low/Mid',days:90,v:'Local (Cucumis melo — round melon)',c:'Warm dry; 25–35°C',soil:'Sandy loam; pH 6.0–7.5; well-drained',sp:'1.5m × 1.5m',y:'10,000–15,000 kg/ha',h:'70–90 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-kekiri/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-kekiri/'},
+  {id:'thibbatu',img:'https://doa.gov.lk/wp-content/uploads/2020/11/thibbatu.jpg',en:'Thibbatu',si:'තිබ්බටු',ta:'சுண்டக்காய்',zone:'Low-country',days:150,v:'Local varieties (Solanum trilobatum)',c:'Warm; 25–35°C; dry zones',soil:'Sandy loam; pH 6.0–7.0',sp:'1m × 1m',y:'5,000–8,000 kg/ha',h:'5–6 months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-thithbatu/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-thithbatu/'},
+  {id:'thumba_karawila',img:'https://doa.gov.lk/wp-content/uploads/2020/11/thumba-karawila.jpg',en:'Thumba Karawila',si:'තුඹ කරවිල',ta:'தும்ப பாகல்',zone:'Low-country',days:90,v:'Local (Momordica dioica)',c:'Warm dry; 25–35°C',soil:'Sandy; pH 6.0–7.0; well-drained',sp:'1m × 1m',y:'3,000–5,000 kg/ha',h:'70–90 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-thumba-karawila/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-thumba-karawila/'},
+  {id:'salad',img:'https://doa.gov.lk/wp-content/uploads/2020/11/salad.jpg',en:'Salad Leaves',si:'සලාද',ta:'சலாது',zone:'Up/Mid',days:45,v:'Butterhead, Romaine, Grand Rapids, Red Oak',c:'Cool to warm; 15–25°C',soil:'Fertile loam; pH 6.0–7.0',sp:'30cm × 30cm',y:'10,000–15,000 kg/ha',h:'40–60 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-salad-leaves/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-salad-leaves/'},
+  {id:'kohila',img:'https://doa.gov.lk/wp-content/uploads/2021/11/kohila.png',en:'Kohila',si:'කොහිල',ta:'கொகிலை',zone:'Low-country',days:180,v:'Local (Lasia spinosa)',c:'Warm humid; 25–32°C; swampy areas',soil:'Moist fertile; pH 5.0–7.0',sp:'1m × 1m',y:'8,000–12,000 kg/ha',h:'6+ months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-kohila/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-kohila/'},
+  {id:'gotukola',img:'https://doa.gov.lk/wp-content/uploads/2020/08/gotukola.png',en:'Leafy Vegetables (Gotukola)',si:'කොළ එළවලු',ta:'இலை மரக்கறி',zone:'Low/Mid',days:60,v:'Gotukola (Centella), Mukunuwenna, Anguna',c:'Warm humid; 20–30°C; tolerates shade',soil:'Moist loamy; pH 5.5–7.0',sp:'30cm × 30cm',y:'5,000–8,000 kg/ha fresh',h:'40–60 days (continuous)',siUrl:'https://doa.gov.lk/sinhala-hordi-crops-leafy-vegetables/',taUrl:'https://doa.gov.lk/tamil-hordi-crops-leafy-vegetables/'},
+  {id:'knol_khol',img:'https://doa.gov.lk/wp-content/uploads/2022/01/knokol.png',en:'Knol Khol',si:'නෝකෝල්',ta:'நோகோல்',zone:'Up-country',days:60,v:'Vienna White, Purple Vienna, Local',c:'Cool; 800–2000m; 15–22°C',soil:'Loam; pH 6.0–6.5; fertile',sp:'45cm × 30cm',y:'15,000–20,000 kg/ha',h:'55–70 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-knol-khol/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-knol-khol/'},
+  {id:'cauliflower',img:'https://doa.gov.lk/wp-content/uploads/2022/01/cauli_fl.png',en:'Cauliflower',si:'මල් ගෝවා',ta:'காலி பிளவர்',zone:'Up-country',days:90,v:'Snowball, Pusa Snowball, Medina F1',c:'Cool; 1000–2000m; 12–20°C',soil:'Fertile loam; pH 6.0–7.0',sp:'60cm × 45cm',y:'15,000–20,000 kg/ha',h:'70–90 days',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-cauliflower/',taUrl:'https://doa.gov.lk/tamil-hordi-crop-cauliflower/'},
+  {id:'moringa',img:'https://doa.gov.lk/wp-content/uploads/2022/10/Moringa.png',en:'Moringa',si:'මුරුංගා',ta:'முருங்கை',zone:'Low-country',days:180,v:'PKM-1, PKM-2, Local',c:'Warm dry; 25–35°C; drought-tolerant',soil:'Sandy loam; pH 6.0–7.0; tolerates poor soil',sp:'3m × 3m',y:'5,000–10,000 kg/ha leaves',h:'6–12 months',siUrl:'https://doa.gov.lk/sinhala-hordi-crop-moringa',taUrl:'https://doa.gov.lk/tamil-hordi-crop-moringa'},
+];
 const CENTERS=[
   {id:'dambulla',name:{en:'Dambulla',si:'දඹුල්ල',ta:'தம்புல்ல'},lat:7.874,lng:80.651,factor:1.00},
   {id:'nuwara',name:{en:'Nuwara Eliya',si:'නුවරඑළිය',ta:'நுவரெலியா'},lat:6.950,lng:80.789,factor:0.95},
@@ -982,7 +1019,7 @@ function BuyerMarket({lang,user,toast}){
   const commission=isCenter?0.10:0;
   const submitOrder=()=>{
     if(!oForm.qty||!oForm.offerPrice)return;
-    const o={id:'o'+Date.now(),adId:orderModal.id,buyerId:user.id,buyerName:user.name,buyerBiz:user.biz,crop:orderModal.crop,qty:parseInt(oForm.qty),offerPrice:parseInt(oForm.offerPrice),type:oForm.type,paymentMethod:oForm.paymentMethod,note:oForm.note,status:'pending',placed:Date.now()};
+    const o={id:'o'+Date.now(),farmerId:orderModal.farmerId,adId:orderModal.id,buyerId:user.id,buyerName:user.name,buyerBiz:user.biz,crop:orderModal.crop,qty:parseInt(oForm.qty),offerPrice:parseInt(oForm.offerPrice),type:oForm.type,paymentMethod:oForm.paymentMethod,note:oForm.note,status:'pending',placed:Date.now()};
     LS.set('ap3_orders',[...(LS.get('ap3_orders')||[]),o]);
     toast(L(lang,'orderPlaced'));setOrderModal(null);setOForm({qty:'',offerPrice:'',type:'pickup',note:'',paymentMethod:'spot_cash'});
   };
@@ -1167,29 +1204,32 @@ function BuyerNego({lang,user,toast}){
   `;
 }
 
-/* ═══ Cultivation Guide ═══ */
+/* ═══ Cultivation Guide (DOA Sri Lanka — 34 crops) ═══ */
 function CropGuide({lang}){
-  const [sel,setSel]=useState(null);const [sec,setSec]=useState('grow');
-  const L2=lang==='si'?'si':lang==='ta'?'ta':'en';
-  const sections=[['grow','🌱',L(lang,'section_grow')],['fert','💊','Fertilizer'],['pest','🛡️','Pest Control'],['harvest','🌾',L(lang,'section_harvest')]];
+  const [sel,setSel]=useState(null);const [viewLang,setViewLang]=useState(lang||'en');
+  const [search,setSearch]=useState('');
+  const filtered=DOA_CROPS.filter(c=>{
+    const q=search.toLowerCase();
+    return !q||c.en.toLowerCase().includes(q)||c.si.includes(q)||c.ta.includes(q)||(c.id.replace(/_/g,' ').includes(q));
+  });
   return html`
     <div>
       ${!sel?html`
         <div>
-          <div className="section-head"><h2>📚 Crop Guide</h2><span style="background:rgba(255,255,255,.2);border-radius:20px;padding:4px 12px;font-size:12px">25 crops · DOA Sri Lanka</span></div>
+          <div className="section-head"><h2>📚 Crop Guide</h2><span style="background:rgba(255,255,255,.2);border-radius:20px;padding:4px 12px;font-size:12px">${filtered.length} crops · DOA Sri Lanka</span></div>
           <div className="page-wrap">
+            <input value=${search} onInput=${e=>setSearch(e.target.value)} placeholder="Search crops / වගා / பயிர்கள்..." style="width:100%;box-sizing:border-box;padding:12px 16px;border:1px solid #ddd;border-radius:10px;font-size:14px;margin-bottom:16px;outline:none"/>
             <div className="grid-3">
-              ${Object.entries(CROPS).map(([k,cr])=>html`
-                <div key=${k} className="price-card fade" style="cursor:pointer" onClick=${()=>{setSel(k);setSec('grow');}}>
-                  <div className="card-img" style="min-height:100px">
-                    <span className="crop-emoji" style="font-size:48px">${cr.emoji}</span>
-                    <span className="cat-badge">${cr.zone?.split('/')[0]||'All'}</span>
+              ${filtered.map(c=>html`
+                <div key=${c.id} className="price-card fade" style="cursor:pointer" onClick=${()=>{setSel(c);setViewLang(lang||'en');}}>
+                  <div style="position:relative;overflow:hidden;background:#e8f5e9;min-height:120px;display:flex;align-items:center;justify-content:center">
+                    <img src=${c.img} alt=${c.en} style="width:100%;height:120px;object-fit:cover" onError=${e=>{e.target.style.display='none';}}/>
+                    <span style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border-radius:12px;padding:2px 8px;font-size:10px;font-weight:700">${c.zone}</span>
                   </div>
                   <div className="card-body">
-                    <div className="crop-name">${cr.name[L2]||cr.name.en}</div>
-                    <div className="price-label">BREAK-EVEN (LKR)</div>
-                    <div className="price-value" style="font-size:22px">Rs. ${cr.breakEven}</div>
-                    <div className="updated">📅 ${cr.days} days to harvest</div>
+                    <div className="crop-name">${lang==='si'?c.si:lang==='ta'?c.ta:c.en}</div>
+                    ${lang!=='en'&&html`<div style="font-size:11px;color:#999;margin-top:1px">${c.en}</div>`}
+                    <div className="updated">📅 ${c.days} days · ${c.y}</div>
                   </div>
                   <div className="card-footer">
                     <button className="btn-view" style="flex:1">View Guide <span className="arrow">›</span></button>
@@ -1204,31 +1244,48 @@ function CropGuide({lang}){
           <div className="section-head">
             <div style="display:flex;align-items:center;gap:10px">
               <button onClick=${()=>setSel(null)} style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:5px 12px;border-radius:16px;cursor:pointer;font-size:12px">← Back</button>
-              <span style="font-size:22px">${CROPS[sel].emoji}</span>
-              <h2>${CROPS[sel].name[L2]||CROPS[sel].name.en}</h2>
+              <h2>${viewLang==='si'?sel.si:viewLang==='ta'?sel.ta:sel.en}</h2>
             </div>
           </div>
           <div style="background:#fff;border-bottom:1px solid #eee;padding:0 20px;overflow-x:auto;white-space:nowrap">
-            ${sections.map(([s,icon,label])=>html`
-              <button key=${s} onClick=${()=>setSec(s)} style=${'display:inline-block;padding:10px 14px;font-size:12px;font-weight:700;border:none;cursor:pointer;border-bottom:3px solid '+(sec===s?'#1a5c2a':'transparent')+';color:'+(sec===s?'#1a5c2a':'#666')+';background:none'}>
-                ${icon} ${label}
-              </button>
+            ${[['en','English'],['si','සිංහල'],['ta','தமிழ்']].map(([l,label])=>html`
+              <button key=${l} onClick=${()=>setViewLang(l)} style=${'display:inline-block;padding:10px 14px;font-size:12px;font-weight:700;border:none;cursor:pointer;border-bottom:3px solid '+(viewLang===l?'#1a5c2a':'transparent')+';color:'+(viewLang===l?'#1a5c2a':'#666')+';background:none'}>${label}</button>
             `)}
           </div>
           <div className="page-wrap">
             <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px">
+              <div style="position:relative;background:#e8f5e9;overflow:hidden">
+                <img src=${sel.img} alt=${sel.en} style="width:100%;height:200px;object-fit:cover" onError=${e=>{e.target.style.display='none';}}/>
+                <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.72));padding:16px 20px">
+                  <p style="color:#fff;font-weight:800;font-size:20px">${viewLang==='si'?sel.si:viewLang==='ta'?sel.ta:sel.en}</p>
+                  <p style="color:rgba(255,255,255,.8);font-size:12px">${sel.en} · 📍 ${sel.zone}</p>
+                </div>
+              </div>
               <div style="background:#1a5c2a;color:#fff;padding:12px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center">
-                ${[['Days',CROPS[sel].days,'days'],['Break-Even','Rs '+CROPS[sel].breakEven,'/kg'],['Zone',CROPS[sel].zone,'']].map(([l,v,u])=>html`
-                  <div key=${l}><p style="font-size:10px;color:rgba(255,255,255,.7)">${l}</p><p style="font-size:16px;font-weight:800">${v}<small style="font-size:10px;opacity:.8">${u}</small></p></div>
+                ${[['Days to Harvest',sel.days+'d'],['Growing Zone',sel.zone],['Yield / Ha',sel.y]].map(([l,v])=>html`
+                  <div key=${l}><p style="font-size:9px;color:rgba(255,255,255,.7);text-transform:uppercase;letter-spacing:.5px">${l}</p><p style="font-size:12px;font-weight:800;line-height:1.3;margin-top:3px">${v}</p></div>
                 `)}
               </div>
               <div style="padding:16px">
-                ${(GD[sel]?.[sec]?.[L2]||GD[sel]?.[sec]?.en||[]).map((item,i)=>html`
-                  <div key=${i} style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f5f5f5;last-child:border-0">
-                    <span style="background:#e8f5e9;color:#1a5c2a;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">${i+1}</span>
-                    <p style="font-size:13px;color:#333;line-height:1.6">${item}</p>
+                ${[['🌿 Varieties',sel.v],['🌡️ Climate',sel.c],['🪨 Soil',sel.soil],['📐 Plant Spacing',sel.sp],['🌾 Harvest Time',sel.h]].map(([label,val])=>html`
+                  <div key=${label} style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #f5f5f5;align-items:flex-start">
+                    <span style="font-weight:700;font-size:12px;color:#1a5c2a;white-space:nowrap;flex-shrink:0;min-width:120px">${label}</span>
+                    <p style="font-size:13px;color:#333;line-height:1.5">${val}</p>
                   </div>
                 `)}
+              </div>
+              ${(viewLang==='si'||viewLang==='ta')&&html`
+                <div style="margin:0 16px 12px;padding:12px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #bbf7d0">
+                  <p style="font-size:12px;color:#166534;font-weight:700;margin-bottom:6px">
+                    ${viewLang==='si'?'📖 DOA ශ්‍රී ලංකාව — සම්පූර්ණ සිංහල විස්තර':'📖 DOA இலங்கை — முழுமையான தமிழ் விவரங்கள்'}
+                  </p>
+                  <a href=${viewLang==='si'?sel.siUrl:sel.taUrl} target="_blank" rel="noopener" style="color:#1a5c2a;font-size:12px;text-decoration:underline;word-break:break-all">
+                    ${viewLang==='si'?sel.siUrl:sel.taUrl}
+                  </a>
+                </div>
+              `}
+              <div style="padding:0 16px 16px">
+                <a href="https://doa.gov.lk/hordi-crops/" target="_blank" rel="noopener" style="display:block;text-align:center;padding:10px;background:#1a5c2a;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:700">🌐 DOA Sri Lanka — Full Crop Database ›</a>
               </div>
             </div>
           </div>
@@ -1611,21 +1668,102 @@ function AdminDash({lang,user,toast}){
   `;
 }
 
+/* ═══ Farmer Incoming Orders ═══ */
+function FarmerOrders({lang,user,toast}){
+  const [orders,setOrders]=useState(()=>(LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id));
+  const refresh=()=>setOrders((LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id));
+  const updateStatus=(id,status)=>{
+    const all=LS.get('ap3_orders')||[];
+    LS.set('ap3_orders',all.map(o=>o.id===id?{...o,status}:o));
+    refresh();
+    toast(status==='accepted'?'✓ Order accepted!':'Order rejected');
+  };
+  const pending=orders.filter(o=>o.status==='pending');
+  const past=orders.filter(o=>o.status!=='pending');
+  const payLabel=(m)=>m==='spot_cash'?'💵 Spot Cash':m==='bank'?'🏦 Bank Transfer':'📆 7-Day Credit';
+  return html`
+    <div>
+      <div className="section-head">
+        <h2>📬 Incoming Orders</h2>
+        ${pending.length>0&&html`<span style="background:#c00;color:#fff;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700">${pending.length} pending</span>`}
+      </div>
+      <div className="page-wrap">
+        ${orders.length===0&&html`
+          <div style="text-align:center;padding:48px 20px;color:#999">
+            <div style="font-size:56px;margin-bottom:12px">📭</div>
+            <p style="font-size:14px;font-weight:600">No incoming orders yet</p>
+            <p style="font-size:12px;margin-top:6px">When buyers place orders on your ads, they appear here.</p>
+          </div>
+        `}
+        ${pending.map(o=>html`
+          <div key=${o.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px;border-left:4px solid #f5a623">
+            <div style="background:#fffbeb;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <p style="font-weight:800;font-size:15px">${CROPS[o.crop]?.emoji||'🌱'} ${CROPS[o.crop]?.name[lang]||o.crop}</p>
+                <p style="font-size:12px;color:#666;margin-top:2px">👤 ${o.buyerName}${o.buyerBiz?' · '+o.buyerBiz:''}</p>
+              </div>
+              <span style="background:#f5a623;color:#fff;border-radius:16px;padding:4px 10px;font-size:11px;font-weight:700">PENDING</span>
+            </div>
+            <div style="padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Quantity</p><p style="font-weight:800;font-size:16px">${o.qty} kg</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Offer Price</p><p style="font-weight:800;font-size:16px;color:#1a5c2a">Rs. ${o.offerPrice}/kg</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Total Value</p><p style="font-weight:700;color:#1565c0">Rs. ${(o.qty*o.offerPrice).toLocaleString()}</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Payment</p><p style="font-weight:700;font-size:12px">${payLabel(o.paymentMethod)}</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Delivery</p><p style="font-weight:700;font-size:12px">${o.type==='pickup'?'🚗 Buyer Pickup':'🚚 Need Delivery'}</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Placed</p><p style="font-size:12px;color:#666">${new Date(o.placed).toLocaleDateString('en-LK')}</p></div>
+            </div>
+            ${o.note&&html`<div style="padding:0 16px 12px"><p style="font-size:12px;color:#555;background:#f9f9f9;border-radius:6px;padding:8px 10px;font-style:italic">"${o.note}"</p></div>`}
+            <div style="padding:12px 16px;border-top:1px solid #f5f5f5;display:flex;gap:10px">
+              <button onClick=${()=>updateStatus(o.id,'accepted')} style="flex:1;background:#1a5c2a;color:#fff;border:none;padding:11px;border-radius:8px;font-size:14px;font-weight:800;cursor:pointer">✓ Accept</button>
+              <button onClick=${()=>updateStatus(o.id,'rejected')} style="flex:1;background:#fef2f2;color:#c00;border:1px solid #fca5a5;padding:11px;border-radius:8px;font-size:14px;font-weight:800;cursor:pointer">✕ Reject</button>
+            </div>
+          </div>
+        `)}
+        ${past.length>0&&html`
+          <p style="font-size:12px;color:#999;font-weight:700;padding:8px 0 6px;text-transform:uppercase;letter-spacing:.5px">Past Orders</p>
+          ${past.map(o=>html`
+            <div key=${o.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);margin-bottom:8px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-left:4px solid ${o.status==='accepted'?'#1a5c2a':'#ddd'}">
+              <div>
+                <p style="font-weight:700;font-size:14px">${CROPS[o.crop]?.emoji||'🌱'} ${CROPS[o.crop]?.name[lang]||o.crop} · ${o.qty}kg</p>
+                <p style="font-size:12px;color:#666">👤 ${o.buyerName} · Rs.${o.offerPrice}/kg</p>
+              </div>
+              <span style=${'padding:4px 10px;border-radius:16px;font-size:11px;font-weight:700;background:'+(o.status==='accepted'?'#e8f5e9':'#fef2f2')+';color:'+(o.status==='accepted'?'#1a5c2a':'#c00')}>${o.status.toUpperCase()}</span>
+            </div>
+          `)}
+        `}
+      </div>
+    </div>
+  `;
+}
+
 /* ═══ PORTALS ═══ */
 function FarmerPortal({lang,user,toast}){
   const [tab,setTab]=useState('crops');
-  const tabs=[['crops',L(lang,'tabCrops'),'🌱'],['ads',L(lang,'tabAds'),'📢'],['guide','Crop Guide','📚'],['weather',L(lang,'tabWeather'),'🌤'],['supply',L(lang,'tabSupply'),'📊'],['transport',L(lang,'tabTransport'),'🚛']];
+  const pendingCount=(LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id&&o.status==='pending').length;
+  const tabs=[
+    ['crops',L(lang,'tabCrops'),'🌱',0],
+    ['orders',lang==='si'?'ඇණවුම්':lang==='ta'?'ஆர்டர்கள்':'Orders','📬',pendingCount],
+    ['ads',L(lang,'tabAds'),'📢',0],
+    ['guide',lang==='si'?'වගා':'Crop Guide','📚',0],
+    ['weather',L(lang,'tabWeather'),'🌤',0],
+    ['supply',L(lang,'tabSupply'),'📊',0],
+    ['transport',L(lang,'tabTransport'),'🚛',0],
+  ];
   return html`
     <div>
       <div className="tab-nav">
         <div className="tab-nav-inner">
-          ${tabs.map(([k,label,icon])=>html`
-            <button key=${k} className=${'tab-btn '+(tab===k?'active':'')} onClick=${()=>setTab(k)}>${icon} ${label}</button>
+          ${tabs.map(([k,label,icon,badge])=>html`
+            <button key=${k} className=${'tab-btn '+(tab===k?'active':'')} onClick=${()=>setTab(k)} style="position:relative">
+              ${icon} ${label}
+              ${badge>0&&html`<span style="position:absolute;top:4px;right:2px;background:#c00;color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;display:inline-flex;align-items:center;justify-content:center;font-weight:800">${badge}</span>`}
+            </button>
           `)}
         </div>
       </div>
       <div className="fade">
         ${tab==='crops'&&html`<${FarmerCrops} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='orders'&&html`<${FarmerOrders} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='ads'&&html`<${FarmerAds} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='guide'&&html`<${CropGuide} lang=${lang}/>`}
         ${tab==='weather'&&html`<${WeatherTab} lang=${lang} user=${user}/>`}
