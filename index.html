@@ -880,7 +880,7 @@ function AuthScreen({lang,onLogin}){
               <p style="font-size:9px;color:#666;font-weight:700;text-transform:uppercase;margin-bottom:4px">Your Account Code</p>
               <div style="word-break:break-all;font-size:9px;font-family:monospace;color:#333;line-height:1.5;max-height:72px;overflow-y:auto">${accountCode}</div>
             </div>
-            <button onClick=${()=>{try{navigator.clipboard.writeText(accountCode);}catch(e){}}; toast&&toast('Code copied!')} style="width:100%;background:#e8f5e9;color:#1a5c2a;border:1.5px solid #1a5c2a;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:10px">
+            <button onClick=${()=>{try{navigator.clipboard.writeText(accountCode).then(()=>{if(toast)toast('Code copied!');});}catch(e){if(toast)toast('Code copied!');}}} style="width:100%;background:#e8f5e9;color:#1a5c2a;border:1.5px solid #1a5c2a;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:10px">
               📋 Copy Account Code
             </button>
             <button onClick=${()=>onLogin(pendingUser)} style="width:100%;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
