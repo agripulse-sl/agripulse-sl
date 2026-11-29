@@ -632,28 +632,37 @@ let _fbdb=null;
 /* In-memory cache — all data lives here at runtime */
 const _cache={};
 
-/* Load all data from Firestore into cache (called once at startup) */
+/* These keys are per-device only — NEVER synced to Firebase.
+   Each device has its own login session and language preference. */
+const LOCAL_KEYS=['ap3_user','ap3_lang'];
+
+/* Load shared data from Firestore, then overlay device-local keys from localStorage */
 async function _loadCache(){
   if(_fbdb){
     try{
       const snap=await _fbdb.collection('agripulse').doc('v3').get();
       if(snap.exists)Object.assign(_cache,snap.data());
+      /* Always override session & lang with this device's own values */
+      LOCAL_KEYS.forEach(k=>{
+        try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);else delete _cache[k];}catch{}
+      });
       return;
     }catch(e){console.warn('Firebase load failed, using localStorage:',e);}
   }
-  /* Fallback: seed cache from localStorage */
+  /* Fallback: seed entire cache from localStorage */
   ['ap3_v','ap3_users','ap3_prices','ap3_ads','ap3_orders','ap3_alerts','ap3_deals','ap3_ratings','ap3_pools','ap3_transport_requests','ap3_lang','ap3_user'].forEach(k=>{
     try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);}catch{}
   });
 }
 
-/* LS helper — reads from cache, writes to cache + localStorage + Firebase */
+/* LS helper — reads from cache; writes to cache + localStorage + Firebase (session keys: local only) */
 const LS={
   get(k){return _cache[k]!==undefined?_cache[k]:null;},
   set(k,v){
     _cache[k]=v;
     try{localStorage.setItem(k,JSON.stringify(v));}catch{}
-    if(_fbdb){
+    /* Skip Firebase for per-device keys so each device keeps its own session */
+    if(_fbdb&&!LOCAL_KEYS.includes(k)){
       _fbdb.collection('agripulse').doc('v3').set({[k]:v},{merge:true})
         .catch(e=>console.warn('Firebase write failed:',e));
     }
