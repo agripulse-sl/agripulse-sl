@@ -1595,7 +1595,7 @@ function AdminDash({lang,user,toast}){
                 ${users.map(u=>{const ts=getTrustScore(u.id);return html`
                   <tr key=${u.id}>
                     <td><p style="font-weight:700">${u.name}</p><p style="font-size:11px;color:#666">@${u.username}</p></td>
-                    <td><span style=${'font-size:11px;padding:3px 8px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':'u.role==="buyer"?'background:#e3f2fd;color:#1565c0':'background:#f3e5f5;color:#6a1b9a')}>${u.role}</span></td>
+                    <td><span style=${'font-size:11px;padding:3px 8px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':u.role==='buyer'?'background:#e3f2fd;color:#1565c0':'background:#f3e5f5;color:#6a1b9a')}>${u.role}</span></td>
                     <td style="font-size:12px">${u.district||'—'}</td>
                     <td style="font-size:13px;font-weight:700;color:#f5a623">${ts?'⭐ '+ts.score:' — '}</td>
                   </tr>
