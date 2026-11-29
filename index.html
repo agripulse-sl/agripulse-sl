@@ -608,20 +608,30 @@ const L=(lang,key)=>({
 })[lang]?.[key]||(({en:{[key]:key}})).en[key]||key;
 
 function initStorage(){
-  if(LS.get('ap3_init'))return;
-  /* Three admin accounts — first admin (admin001) can add new admins */
-  LS.set('ap3_users',[
+  const VER=3; /* bump to force re-migration */
+  const ADMINS=[
     {id:'admin1',username:'admin001',password:'Admin@2026',role:'admin',name:'Primary Admin',phone:'0771234567',isPrimary:true},
     {id:'admin2',username:'admin002',password:'Admin@2026',role:'admin',name:'Regional Admin A',phone:'0772345678',isPrimary:false},
     {id:'admin3',username:'admin003',password:'Admin@2026',role:'admin',name:'Regional Admin B',phone:'0773456789',isPrimary:false},
-  ]);
-  LS.set('ap3_prices',genPrices());
-  LS.set('ap3_ads',[]);
-  LS.set('ap3_orders',[]);LS.set('ap3_alerts',[]);LS.set('ap3_deals',[]);
-  LS.set('ap3_ratings',[]);
-  LS.set('ap3_pools',[]);
-  LS.set('ap3_transport_requests',[]);
-  LS.set('ap3_init',true);
+  ];
+  const stored=parseInt(LS.get('ap3_v')||'0');
+  if(stored<VER){
+    /* Keep any real (non-demo) registered users, replace admin accounts */
+    const existing=(LS.get('ap3_users')||[]).filter(u=>
+      u.role!=='admin' &&
+      !['farmer1','center_buyer1','ext_buyer1'].includes(u.username)
+    );
+    LS.set('ap3_users',[...ADMINS,...existing]);
+    if(!LS.get('ap3_prices'))LS.set('ap3_prices',genPrices());
+    if(!LS.get('ap3_ads'))LS.set('ap3_ads',[]);
+    if(!LS.get('ap3_orders'))LS.set('ap3_orders',[]);
+    if(!LS.get('ap3_alerts'))LS.set('ap3_alerts',[]);
+    if(!LS.get('ap3_deals'))LS.set('ap3_deals',[]);
+    if(!LS.get('ap3_ratings'))LS.set('ap3_ratings',[]);
+    if(!LS.get('ap3_pools'))LS.set('ap3_pools',[]);
+    if(!LS.get('ap3_transport_requests'))LS.set('ap3_transport_requests',[]);
+    LS.set('ap3_v',VER);
+  }
 }
 
 /* Cultivation guide data (abbreviated for all 25 crops) */
