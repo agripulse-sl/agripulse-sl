@@ -1234,15 +1234,15 @@ function FarmerCrops({lang,user,toast}){
 function FarmerAds({lang,user,toast}){
   const [ads,setAds]=useState(()=>LS.get('ap3_ads')||[]);
   const myAds=ads.filter(a=>a.farmerId===user.id);
-  const [form,setForm]=useState({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:'',grade:'B',packaging:'sacks',photoData:null});
+  const [form,setForm]=useState({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:'',grade:'B',packaging:'sacks',photoData:null,targetCenter:'dambulla'});
   const [showForm,setShowForm]=useState(false);
   const [chat,setChat]=useState(null);
   const handlePhoto=e=>{const file=e.target.files[0];if(!file)return;if(file.size>800000){toast('Photo too large (max 800KB)');return;}const reader=new FileReader();reader.onload=ev=>setForm(p=>({...p,photoData:ev.target.result}));reader.readAsDataURL(file);};
   const postAd=()=>{
     if(!form.qty||!form.askPrice||!form.harvestDate)return;
-    const ad={id:'ad'+Date.now(),farmerId:user.id,farmerName:user.name,farmerDistrict:user.district,farmerPhone:user.phone,crop:form.crop,qty:parseInt(form.qty),askPrice:parseInt(form.askPrice),harvestDate:form.harvestDate,note:form.note,grade:form.grade,packaging:form.packaging,photoData:form.photoData,posted:Date.now()};
+    const ad={id:'ad'+Date.now(),farmerId:user.id,farmerName:user.name,farmerDistrict:user.district,farmerPhone:user.phone,crop:form.crop,qty:parseInt(form.qty),askPrice:parseInt(form.askPrice),harvestDate:form.harvestDate,note:form.note,grade:form.grade,packaging:form.packaging,photoData:form.photoData,targetCenter:form.targetCenter,posted:Date.now()};
     const updated=[...ads,ad];LS.set('ap3_ads',updated);setAds(updated);
-    toast(L(lang,'adPosted'));setShowForm(false);setForm({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:'',grade:'B',packaging:'sacks',photoData:null});
+    toast(L(lang,'adPosted'));setShowForm(false);setForm({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:'',grade:'B',packaging:'sacks',photoData:null,targetCenter:'dambulla'});
   };
   const cr=CROPS;
   return html`
@@ -1277,6 +1277,15 @@ function FarmerAds({lang,user,toast}){
                 <div style="grid-column:1/-1">
                   <label className="form-label">Harvest Date</label>
                   <input className="form-inp" type="date" value=${form.harvestDate} onChange=${e=>setForm(p=>({...p,harvestDate:e.target.value}))}/>
+                </div>
+                <div style="grid-column:1/-1">
+                  <label className="form-label">🏪 ${lang==='si'?'ගමනාන්ත ආර්ථික මධ්‍යස්ථානය':lang==='ta'?'இலக்கு பொருளாதார மையம்':'Target Economic Center'}</label>
+                  <select className="form-select" value=${form.targetCenter} onChange=${e=>setForm(p=>({...p,targetCenter:e.target.value}))}>
+                    ${CENTERS.map(c=>html`<option key=${c.id} value=${c.id}>${c.name[lang]||c.name.en}</option>`)}
+                  </select>
+                  <p style="font-size:11px;color:#888;margin-top:4px">
+                    ${lang==='si'?'EC ගැනුම්කරුවන්ට මෙම මධ්‍යස්ථාන දැන්වීම් පමණක් පෙනේ. බාහිර ගැනුම්කරුවන්ට සියල්ල පෙනේ.':lang==='ta'?'EC வாங்குபவர்கள் இந்த மையத்திற்கான விளம்பரங்களை மட்டுமே காண்பார்கள். வெளி வாங்குபவர்கள் அனைத்தையும் காண்பார்கள்.':'EC buyers see only ads for their center. External buyers see all ads.'}
+                  </p>
                 </div>
               </div>
               <div style="margin-top:12px">
@@ -1328,7 +1337,9 @@ function FarmerAds({lang,user,toast}){
                 </div>
                 <div className="card-body">
                   <div className="crop-name">${c?.name[lang]||ad.crop}</div>
-                  <div className="farmer-info">📅 Harvest: ${ad.harvestDate} · ${ad.qty}kg<br/>${ad.packaging==='crates'?html`<span className="badge-crates">🟢 Zero-Wastage</span>`:html`<span className="badge-sacks">📦 Gunny Bags</span>`}</div>
+                  <div className="farmer-info">📅 Harvest: ${ad.harvestDate} · ${ad.qty}kg<br/>${ad.packaging==='crates'?html`<span className="badge-crates">🟢 Zero-Wastage</span>`:html`<span className="badge-sacks">📦 Gunny Bags</span>`}
+                  ${ad.targetCenter&&html`<br/><span style="font-size:11px;color:#1565c0;font-weight:600">🏪 ${(CENTERS.find(c=>c.id===ad.targetCenter)||{name:{en:ad.targetCenter}}).name[lang]||ad.targetCenter}</span>`}
+                  </div>
                   <div className="price-label">ASKING PRICE (LKR)</div>
                   <div className="price-value">Rs. ${ad.askPrice}</div>
                   <div className="price-unit">per kilogram</div>
@@ -1356,11 +1367,18 @@ function FarmerAds({lang,user,toast}){
 
 /* ═══ Buyer Marketplace (DDEC price board style) ═══ */
 function BuyerMarket({lang,user,toast}){
-  const [ads,setAds]=useState(()=>LS.get('ap3_ads')||[]);
+  const allAds=LS.get('ap3_ads')||[];
+  const isCenter=user.buyerType==='center';
+  /* Center buyers see only ads targeting their center; external buyers see all */
+  const [ads,setAds]=useState(()=>isCenter?allAds.filter(a=>!a.targetCenter||a.targetCenter===user.center):allAds);
   const [chat,setChat]=useState(null);const [call,setCall]=useState(null);const [orderModal,setOrderModal]=useState(null);
   const [oForm,setOForm]=useState({qty:'',offerPrice:'',type:'pickup',note:'',paymentMethod:'spot_cash'});
-  const isCenter=user.buyerType==='center';
   const commission=isCenter?0.10:0;
+  /* Refresh ads when needed */
+  const refreshAds=()=>{
+    const fresh=LS.get('ap3_ads')||[];
+    setAds(isCenter?fresh.filter(a=>!a.targetCenter||a.targetCenter===user.center):fresh);
+  };
   const submitOrder=()=>{
     if(!oForm.qty||!oForm.offerPrice)return;
     const o={id:'o'+Date.now(),farmerId:orderModal.farmerId,adId:orderModal.id,buyerId:user.id,buyerName:user.name,buyerBiz:user.biz,crop:orderModal.crop,qty:parseInt(oForm.qty),offerPrice:parseInt(oForm.offerPrice),type:oForm.type,paymentMethod:oForm.paymentMethod,note:oForm.note,status:'pending',placed:Date.now()};
@@ -1425,8 +1443,14 @@ function BuyerMarket({lang,user,toast}){
         <span style=${'background:rgba(255,255,255,.2);border-radius:20px;padding:4px 12px;font-size:12px'}>${ads.length} listings</span>
       </div>
       ${isCenter&&html`
-        <div style="background:#e3f2fd;border-bottom:2px solid #90caf9;padding:8px 20px;font-size:12px;color:#1565c0;font-weight:600">
-          🏪 ${(CENTERS.find(c=>c.id===user.center)||{name:{en:user.center}}).name[lang]||user.center} · 10% commission applied
+        <div style="background:#e3f2fd;border-bottom:2px solid #90caf9;padding:8px 20px;font-size:12px;color:#1565c0;font-weight:600;display:flex;justify-content:space-between;align-items:center">
+          <span>🏪 ${(CENTERS.find(c=>c.id===user.center)||{name:{en:user.center}}).name[lang]||user.center} · Showing ads for your center only</span>
+          <span style="font-weight:400">10% commission applied</span>
+        </div>
+      `}
+      ${!isCenter&&html`
+        <div style="background:#fff8e1;border-bottom:2px solid #ffe082;padding:8px 20px;font-size:12px;color:#92400e;font-weight:600">
+          🌐 ${lang==='si'?'සියලු ආර්ථික මධ්‍යස්ථාන සඳහා දැන්වීම් — EC ලේබල් කාඩ්පතෙහි බලන්න':lang==='ta'?'அனைத்து பொருளாதார மையங்களுக்கான விளம்பரங்கள் — EC லேபிள் அட்டையில் காண்க':'All economic centers shown — EC label on each listing'}
         </div>
       `}
       <div className="page-wrap">
@@ -1448,6 +1472,7 @@ function BuyerMarket({lang,user,toast}){
                   <div className="farmer-info">
                     👨‍🌾 ${ad.farmerName} · 📍 ${ad.farmerDistrict}
                     ${farmerTS?html`<br/>⭐ ${farmerTS.score} (${farmerTS.count} deals)`:html`<br/>🆕 New Seller`}
+                    ${ad.targetCenter&&html`<br/><span style="display:inline-block;margin-top:4px;background:#e3f2fd;color:#1565c0;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:700">🏪 ${(CENTERS.find(c=>c.id===ad.targetCenter)||{name:{en:ad.targetCenter}}).name[lang]||ad.targetCenter}</span>`}
                   </div>
                   <div className="price-label">ASK PRICE (LKR)</div>
                   <div className="price-value">Rs. ${ad.askPrice}</div>
