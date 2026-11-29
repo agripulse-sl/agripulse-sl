@@ -636,6 +636,10 @@ const _cache={};
    Each device has its own login session and language preference. */
 const LOCAL_KEYS=['ap3_user','ap3_lang'];
 
+/* Real-time listener registry — components subscribe; LS.set + Firebase snapshot notify all */
+const _listeners=new Set();
+function _notifyAll(){_listeners.forEach(fn=>{try{fn();}catch{}});}
+
 /* Load shared data from Firestore, then overlay device-local keys from localStorage */
 async function _loadCache(){
   if(_fbdb){
@@ -661,6 +665,7 @@ const LS={
   set(k,v){
     _cache[k]=v;
     try{localStorage.setItem(k,JSON.stringify(v));}catch{}
+    _notifyAll(); /* instant re-render on this device */
     /* Skip Firebase for per-device keys so each device keeps its own session */
     if(_fbdb&&!LOCAL_KEYS.includes(k)){
       _fbdb.collection('agripulse').doc('v3').set({[k]:v},{merge:true})
@@ -668,6 +673,27 @@ const LS={
     }
   }
 };
+/* useFireData — subscribe a component to real-time cache updates */
+function useFireData(){
+  const [,setTick]=useState(0);
+  useEffect(()=>{
+    const fn=()=>setTick(t=>t+1);
+    _listeners.add(fn);
+    return()=>_listeners.delete(fn);
+  },[]);
+}
+/* _startRealtimeSync — Firestore onSnapshot pushes cross-device updates */
+function _startRealtimeSync(){
+  if(!_fbdb)return;
+  _fbdb.collection('agripulse').doc('v3').onSnapshot(snap=>{
+    if(!snap.exists)return;
+    Object.assign(_cache,snap.data());
+    LOCAL_KEYS.forEach(k=>{
+      try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);else delete _cache[k];}catch{}
+    });
+    _notifyAll();
+  },err=>console.warn('onSnapshot error:',err));
+}
 function getTrustScore(id){const r=(LS.get('ap3_ratings')||[]).filter(x=>x.ratedId===id);if(!r.length)return null;return{score:Math.round(r.reduce((s,x)=>s+x.stars,0)/r.length*10)/10,count:r.length};}
 const L=(lang,key)=>({
   en:{logout:'Logout',demo:'Demo accounts',tabCrops:'My Crops',tabAds:'My Ads',tabGuide:'Crop Guide',tabWeather:'Weather',tabSupply:'Supply',tabMarket:'Marketplace',tabNego:'My Deals',tabBSupply:'Supply Data',tabBWeather:'Weather',tabTransport:'Transport',addCrop:'Add Crop',postAd:'Post Ad',gradeLabel:'Quality Grade',packLabel:'Packaging',photoLabel:'Harvest Photo (optional)',commLabel:'EC Commission (10%)',netPay:'Net to Farmer',payTerms:'Payment Terms',spotCash:'💵 Spot Cash on Pickup',bankTransfer:'🏦 Instant Bank Transfer',creditDays:'📆 7-Day Credit',confirmDeal:'🔒 Lock Price & Confirm Deal',dealSlip:'Digital Deal Slip',printSlip:'Print',dealConfirmed:'✓ Deal Confirmed',breakEven:'Break-Even',costAnalysis:'Production Cost Analysis',transportTitle:'Transport Directory',addPool:'Post Lorry Load',noPool:'No shared lorry loads yet.',lorryDir:'Verified Transport Providers',poolPosted:'Posted!',joinPool:'Join',ratePartner:'Rate Partner',submitRating:'Submit Rating',ratingDone:'Rating submitted!',noCrops:'No crops added. Click Add Crop to start.',noAds:'No ads posted.',cropAdded:'Crop added!',lossUpdated:'Loss updated',adPosted:'Ad posted!',orderPlaced:'Order placed!',alertSent:'Alert sent!',pricesSaved:'Prices updated!',messageSent:'Sent',section_grow:'Growing Conditions',section_fert:'Fertilizer',section_pest:'Pest & Disease',section_harvest:'Harvest',lowRisk:'Low Risk',modRisk:'Moderate Risk',highRisk:'High Risk',selectDist:'Select District',forecast7:'7-Day Forecast',updateLoss:'Update Loss',cropLossPct:'% crop damaged',gradeA:'Grade A — Export / Supermarket',gradeB:'Grade B — Standard Wholesale',gradeC:'Grade C — Mixed / Smaller Sizes',cratesPack:'🟢 Plastic Crates — Zero Wastage',sacksPack:'📦 Gunny / Polysacks — 5% deduction',estProfit:'Est. Profit',estLoss:'Below Break-Even',poolFrom:'From District',poolTo:'To Economic Center',poolDate:'Transport Date',poolCapacity:'Available (kg)',poolRate:'Rate (Rs/kg)',yourRating:'Your Rating',trustScore:'Trust Score',updatePrices:'Update Prices',broadcast:'Broadcast Alert',manageUsers:'Users',analytics:'Analytics',marketplace:'Harvest Marketplace',activeNego:'Active Negotiations'},
@@ -1582,10 +1608,15 @@ function BuyerMarket({lang,user,toast}){
 
 /* ═══ Buyer Negotiations ═══ */
 function BuyerNego({lang,user,toast}){
+  useFireData();
   const ads=LS.get('ap3_ads')||[];
   const myOrders=(LS.get('ap3_orders')||[]).filter(o=>o.buyerId===user.id);
   const myDeals=(LS.get('ap3_deals')||[]).filter(d=>d.buyerId===user.id||d.farmerId===user.id);
   const [chat,setChat]=useState(null);const [dealSlip,setDealSlip]=useState(null);const [showRate,setShowRate]=useState(null);
+  const cancelOrder=(id)=>{
+    LS.set('ap3_orders',(LS.get('ap3_orders')||[]).filter(o=>o.id!==id));
+    if(toast)toast('Order cancelled');
+  };
   return html`
     <div>
       ${chat&&html`<${ChatModal} ad=${chat} currentUser=${user} lang=${lang} onClose=${()=>setChat(null)} toast=${toast}/>`}
@@ -1640,6 +1671,7 @@ function BuyerNego({lang,user,toast}){
                 </div>
                 <div className="card-footer">
                   <button onClick=${()=>setChat(ad)} className="btn-view" style="flex:1">💬 Chat ${msgs.length>0?'('+msgs.length+')':''} <span className="arrow">›</span></button>
+                  ${o.status==='pending'&&html`<button onClick=${()=>cancelOrder(o.id)} style="background:#fef2f2;color:#c00;border:none;border-radius:8px;padding:9px 14px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap">✕ Cancel</button>`}
                 </div>
               </div>
             `;})}
@@ -2160,9 +2192,10 @@ function AdminDash({lang,user,toast}){
   const [edited,setEdited]=useState({});
   const [alertMsg,setAlertMsg]=useState('');
   const [alerts,setAlerts]=useState(()=>LS.get('ap3_alerts')||[]);
-  const [allUsers,setAllUsers]=useState(()=>LS.get('ap3_users')||[]);
-  const [allOrders,setAllOrders]=useState(()=>LS.get('ap3_orders')||[]);
-  const [deals]=useState(()=>LS.get('ap3_deals')||[]);
+  useFireData();
+  const allUsers=LS.get('ap3_users')||[];
+  const allOrders=LS.get('ap3_orders')||[];
+  const deals=LS.get('ap3_deals')||[];
   const [ads]=useState(()=>LS.get('ap3_ads')||[]);
   const [editUserId,setEditUserId]=useState(null);
   const [editForm,setEditForm]=useState({});
@@ -2198,7 +2231,7 @@ function AdminDash({lang,user,toast}){
         const merged=[...existing];
         let added=0;
         incoming.forEach(u=>{if(u.id&&u.username&&!merged.find(x=>x.id===u.id)){merged.push(u);added++;}});
-        LS.set('ap3_users',merged);setAllUsers(merged);
+        LS.set('ap3_users',merged);
         toast(added+' new user'+(added===1?'':'s')+' imported!');
       }catch(err){toast('Import failed — invalid file');}
     };
@@ -2213,7 +2246,7 @@ function AdminDash({lang,user,toast}){
     const cur=LS.get('ap3_users')||[];
     if(cur.find(u=>u.username===addAdminForm.username)){toast('Username taken');return;}
     const nu={id:'admin'+Date.now(),username:addAdminForm.username,password:addAdminForm.password,role:'admin',name:addAdminForm.name,phone:addAdminForm.phone,isPrimary:false};
-    const upd=[...cur,nu];LS.set('ap3_users',upd);setAllUsers(upd);
+    const upd=[...cur,nu];LS.set('ap3_users',upd);
     setAddAdminForm({username:'',password:'',name:'',phone:''});toast('Admin account created!');
   };
 
@@ -2226,21 +2259,21 @@ function AdminDash({lang,user,toast}){
     const cur=LS.get('ap3_users')||[];
     if(cur.find(u=>u.username===auf2.username)){toast('Username taken');return;}
     const nu={id:'u'+Date.now(),username:auf2.username,password:auf2.password,name:auf2.name,address:auf2.address,town:auf2.town,district:auf2.district,nic:auf2.nic,phone:auf2.mobile,email:auf2.email,role:auf2.role,buyerType:auf2.role==='buyer'?auf2.buyerType:'',center:auf2.role==='buyer'&&auf2.buyerType==='center'?auf2.center:'',biz:auf2.biz,isPrimary:false};
-    const upd=[...cur,nu];LS.set('ap3_users',upd);setAllUsers(upd);
+    const upd=[...cur,nu];LS.set('ap3_users',upd);
     setAuf2({username:'',password:'',name:'',address:'',town:'',district:'Welimada',nic:'',mobile:'',email:'',role:'farmer',buyerType:'center',center:'dambulla',biz:''});
     toast(`${nu.role==='farmer'?'Farmer':'Buyer'} account created!`);
   };
 
   /* ── Order / User management ── */
-  const deleteOrder=(id)=>{const upd=(LS.get('ap3_orders')||[]).filter(o=>o.id!==id);LS.set('ap3_orders',upd);setAllOrders(upd);toast('Order deleted');};
+  const deleteOrder=(id)=>{const upd=(LS.get('ap3_orders')||[]).filter(o=>o.id!==id);LS.set('ap3_orders',upd);toast('Order deleted');};
   const deleteUser=(uid)=>{
     if(uid===user.id){toast('Cannot delete your own account');return;}
-    const upd=(LS.get('ap3_users')||[]).filter(u=>u.id!==uid);LS.set('ap3_users',upd);setAllUsers(upd);toast('User deleted');
+    const upd=(LS.get('ap3_users')||[]).filter(u=>u.id!==uid);LS.set('ap3_users',upd);toast('User deleted');
   };
   const startEdit=(u)=>{setEditUserId(u.id);setEditForm({name:u.name,phone:u.phone||'',district:u.district||'Welimada',town:u.town||'',address:u.address||''});};
   const saveEdit=()=>{
     const upd=(LS.get('ap3_users')||[]).map(u=>u.id===editUserId?{...u,...editForm}:u);
-    LS.set('ap3_users',upd);setAllUsers(upd);setEditUserId(null);toast('User updated');
+    LS.set('ap3_users',upd);setEditUserId(null);toast('User updated');
   };
   const ef=k=>e=>setEditForm(p=>({...p,[k]:e.target.value}));
 
@@ -2504,12 +2537,10 @@ function AdminDash({lang,user,toast}){
 
 /* ═══ Farmer Incoming Orders ═══ */
 function FarmerOrders({lang,user,toast}){
-  const [orders,setOrders]=useState(()=>(LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id));
-  const refresh=()=>setOrders((LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id));
+  useFireData();
+  const orders=(LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id);
   const updateStatus=(id,status)=>{
-    const all=LS.get('ap3_orders')||[];
-    LS.set('ap3_orders',all.map(o=>o.id===id?{...o,status}:o));
-    refresh();
+    LS.set('ap3_orders',(LS.get('ap3_orders')||[]).map(o=>o.id===id?{...o,status}:o));
     toast(status==='accepted'?'✓ Order accepted!':'Order rejected');
   };
   const pending=orders.filter(o=>o.status==='pending');
@@ -2572,6 +2603,7 @@ function FarmerOrders({lang,user,toast}){
 
 /* ═══ PORTALS ═══ */
 function FarmerPortal({lang,user,toast}){
+  useFireData();
   const [tab,setTab]=useState('crops');
   const pendingCount=(LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id&&o.status==='pending').length;
   const tabs=[
@@ -2608,6 +2640,7 @@ function FarmerPortal({lang,user,toast}){
   `;
 }
 function BuyerPortal({lang,user,toast}){
+  useFireData();
   const [tab,setTab]=useState('market');
   const tabs=[['market',L(lang,'tabMarket'),'🌾'],['nego',L(lang,'tabNego'),'🤝'],['supply',L(lang,'tabBSupply'),'📊'],['weather',L(lang,'tabBWeather'),'🌤'],['transport',L(lang,'tabTransport'),'🚛']];
   return html`
@@ -2648,6 +2681,7 @@ function App(){
       try{initStorage();}catch(e){apErr('initStorage failed',e);}
       setLang(LS.get('ap3_lang')||null);
       setUser(LS.get('ap3_user')||null);
+      _startRealtimeSync();
       setDbReady(true);
     });
   },[]);
