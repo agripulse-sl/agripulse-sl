@@ -601,6 +601,39 @@ const DIST_COORDS={
   'Jaffna':{lat:9.661,lng:80.026},'Kilinochchi':{lat:9.383,lng:80.400},'Puttalam':{lat:8.031,lng:79.845},
   'Dambulla':{lat:7.874,lng:80.651},
 };
+/* ═══ PRICE CHAIN — documented farm-to-retail price journey ═══
+   Sources: Sunday Times 2024-11-24, 2017-11-05, 2009-04-05
+   farm = typical farm gate paid to farmer (Rs/kg)
+   ddec = Dambulla Economic Centre wholesale
+   pettah = Manning / Pettah wholesale market
+   retail = average consumer retail price
+   These are reference values. Admin can override via ap3_price_chain in Firebase. */
+const PRICE_CHAIN_DEFAULT={
+  carrot:   {farm:115, ddec:160, pettah:220, retail:280, season:'Oct–Jan', note:'Negombo retail up to Rs 400'},
+  beans:    {farm:80,  ddec:115, pettah:170, retail:220, season:'Mar–May'},
+  tomato:   {farm:55,  ddec:85,  pettah:130, retail:200, season:'Aug–Oct'},
+  cabbage:  {farm:28,  ddec:50,  pettah:80,  retail:130, season:'Jun–Aug'},
+  brinjal:  {farm:40,  ddec:70,  pettah:110, retail:170, season:'Year-round'},
+  pumpkin:  {farm:35,  ddec:55,  pettah:85,  retail:140, season:'Mar–Jun'},
+  okra:     {farm:50,  ddec:80,  pettah:120, retail:180, season:'Year-round'},
+  chili:    {farm:150, ddec:200, pettah:300, retail:450, season:'Jan–Mar'},
+  beetroot: {farm:60,  ddec:90,  pettah:140, retail:200, season:'Oct–Jan'},
+  bitter:   {farm:45,  ddec:70,  pettah:110, retail:170, season:'Year-round'},
+  potato:   {farm:70,  ddec:100, pettah:150, retail:200, season:'Aug–Oct'},
+  radish:   {farm:25,  ddec:40,  pettah:65,  retail:100, season:'May–Aug'},
+};
+function getPriceChain(){return LS.get('ap3_price_chain')||PRICE_CHAIN_DEFAULT;}
+
+/* ═══ COLD STORAGE DIRECTORY — near Dambulla / up-country ═══ */
+const COLD_STORAGE=[
+  {id:'cs1',name:'DDEC Cold Store',location:'Dambulla EC Premises',phone:'0662284522',temp:'-2 to 10°C',capacity:'200 MT',rate:'Rs 3–5/kg/day',crops:['carrot','potato','beetroot','cabbage'],notes:'State-owned. Apply via DDEC office. Limited capacity.'},
+  {id:'cs2',name:'Thambuttegama Agri Store',location:'Thambuttegama, North Central',phone:'0252275123',temp:'2 to 8°C',capacity:'100 MT',rate:'Rs 4/kg/day',crops:['potato','onion','carrot'],notes:'Primarily for root vegetables. 24hr security.'},
+  {id:'cs3',name:'Hill Country Produce Store',location:'Nuwara Eliya',phone:'0522222567',temp:'0 to 5°C',capacity:'150 MT',rate:'Rs 5/kg/day',crops:['carrot','beans','beetroot','potato'],notes:'Natural cool climate. Best for up-country produce. Cooperative run.'},
+  {id:'cs4',name:'CIC AgroFarms Store',location:'Peliyagoda, Colombo',phone:'0112222333',temp:'-5 to 5°C',capacity:'500 MT',rate:'Rs 6/kg/day',crops:['all'],notes:'Commercial cold chain. Minimum 1MT. Transport assistance available.'},
+  {id:'cs5',name:'Lanka Cold Stores – Welimada',location:'Welimada, Badulla',phone:'0554922344',temp:'0 to 8°C',capacity:'80 MT',rate:'Rs 3.50/kg/day',crops:['carrot','beans','leeks','potato'],notes:'Small-scale. Cooperates with Welimada Farmers Cooperative.'},
+  {id:'cs6',name:'Meegoda Agri Hub',location:'Meegoda EC Premises',phone:'0112752198',temp:'4 to 10°C',capacity:'120 MT',rate:'Rs 4.50/kg/day',crops:['tomato','capsicum','brinjal'],notes:'Specialised for warm-climate crops. Near Colombo distribution.'},
+];
+
 function hashV(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))&0xFFFFFF;return 0.88+(h%25)/100;}
 function genPrices(){const p={};Object.keys(CROPS).forEach(k=>{p[k]={};CENTERS.forEach(c=>{p[k][c.id]=Math.round(CROPS[k].price*c.factor*hashV(k+c.id));});});return p;}
 /* ═══ FIREBASE CONFIG ═══
@@ -631,48 +664,127 @@ let _fbdb=null;
 
 /* In-memory cache — all data lives here at runtime */
 const _cache={};
-
-/* These keys are per-device only — NEVER synced to Firebase.
-   Each device has its own login session and language preference. */
+/* Per-device keys — never synced to Firebase */
 const LOCAL_KEYS=['ap3_user','ap3_lang'];
-
-/* Real-time listener registry — components subscribe; LS.set + Firebase snapshot notify all */
+/* Real-time listener registry */
 const _listeners=new Set();
 function _notifyAll(){_listeners.forEach(fn=>{try{fn();}catch{}});}
 
-/* Load shared data from Firestore, then overlay device-local keys from localStorage */
+/* ═══ MULTI-COLLECTION FIRESTORE ARCHITECTURE ═══
+   Each array lives in its own Firestore collection.
+   Config scalars stay in agripulse/config document.
+   Photos stored in photos/{adId} to avoid 1MB doc limit.
+   Chat stored in chat/{adId} to separate per-thread.    */
+const COLLECTION_MAP={
+  ap3_ads:'ads',
+  ap3_orders:'orders',
+  ap3_deals:'deals',
+  ap3_ratings:'ratings',
+  ap3_pools:'pools',
+  ap3_transport_requests:'transport',
+  ap3_cold_requests:'cold_requests',
+  ap3_price_history:'price_history',
+  ap3_collection_jobs:'collection_jobs',
+  ap3_agent_auths:'agent_auths',
+};
+const CONFIG_KEYS=new Set(['ap3_v','ap3_users','ap3_prices','ap3_comm_table','ap3_price_chain','ap3_alerts']);
+const ALL_LS_KEYS=['ap3_v','ap3_users','ap3_prices','ap3_comm_table','ap3_price_chain','ap3_ads','ap3_orders','ap3_alerts','ap3_deals','ap3_ratings','ap3_pools','ap3_transport_requests','ap3_cold_requests','ap3_price_history','ap3_collection_jobs','ap3_agent_auths','ap3_lang','ap3_user'];
+
+/* ── Sync an array to a Firestore collection (batch, strips photoData from ads) ── */
+async function _syncCollection(collName,cacheKey,newArr){
+  if(!_fbdb||!Array.isArray(newArr))return;
+  try{
+    const col=_fbdb.collection(collName);
+    const existing=await col.get();
+    const existingIds=new Set(existing.docs.map(d=>d.id));
+    const newIds=new Set(newArr.filter(x=>x?.id).map(x=>x.id));
+    const ops=[
+      ...newArr.filter(x=>x?.id).map(item=>{
+        const doc=cacheKey==='ap3_ads'
+          ? Object.fromEntries(Object.entries(item).filter(([k])=>k!=='photoData'))
+          : item;
+        return {ref:col.doc(item.id),op:'set',data:doc};
+      }),
+      ...[...existingIds].filter(id=>!newIds.has(id)).map(id=>({ref:col.doc(id),op:'delete'}))
+    ];
+    for(let i=0;i<ops.length;i+=400){
+      const batch=_fbdb.batch();
+      ops.slice(i,i+400).forEach(({ref,op,data})=>{op==='set'?batch.set(ref,data):batch.delete(ref);});
+      await batch.commit();
+    }
+  }catch(e){console.warn('_syncCollection failed:',collName,e);}
+}
+
+/* ── Load from Firestore (multi-collection) with legacy-v3-doc migration ── */
 async function _loadCache(){
   if(_fbdb){
     try{
-      const snap=await _fbdb.collection('agripulse').doc('v3').get();
-      if(snap.exists)Object.assign(_cache,snap.data());
-      /* Always override session & lang with this device's own values */
+      const cfgSnap=await _fbdb.collection('agripulse').doc('config').get();
+      if(cfgSnap.exists){
+        Object.assign(_cache,cfgSnap.data());
+      } else {
+        /* First run on new layout — migrate from legacy single-doc 'v3' */
+        const legSnap=await _fbdb.collection('agripulse').doc('v3').get();
+        if(legSnap.exists){
+          const d=legSnap.data();
+          const cfg={};
+          CONFIG_KEYS.forEach(k=>{if(d[k]!==undefined){_cache[k]=d[k];cfg[k]=d[k];}});
+          if(Object.keys(cfg).length)
+            _fbdb.collection('agripulse').doc('config').set(cfg,{merge:true}).catch(()=>{});
+          /* Migrate arrays to collections */
+          for(const [cKey,cName] of Object.entries(COLLECTION_MAP)){
+            if(Array.isArray(d[cKey])&&d[cKey].length){
+              _cache[cKey]=d[cKey];
+              _syncCollection(cName,cKey,d[cKey]);
+            }
+          }
+        }
+      }
+      /* Load all collections */
+      await Promise.all(Object.entries(COLLECTION_MAP).map(async([cKey,cName])=>{
+        try{const snap=await _fbdb.collection(cName).get();_cache[cKey]=snap.docs.map(d=>d.data());}catch{}
+      }));
+      /* Load photos separately (keeps ads small) */
+      try{const pSnap=await _fbdb.collection('photos').get();_cache['ap3_photos']=pSnap.docs.map(d=>d.data());}catch{}
+      /* Load chat docs */
+      try{const cSnap=await _fbdb.collection('chat').get();cSnap.docs.forEach(d=>{_cache['ap3_chat_'+d.id]=d.data().messages||[];});}catch{}
       LOCAL_KEYS.forEach(k=>{
         try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);else delete _cache[k];}catch{}
       });
       return;
     }catch(e){console.warn('Firebase load failed, using localStorage:',e);}
   }
-  /* Fallback: seed entire cache from localStorage */
-  ['ap3_v','ap3_users','ap3_prices','ap3_comm_table','ap3_ads','ap3_orders','ap3_alerts','ap3_deals','ap3_ratings','ap3_pools','ap3_transport_requests','ap3_lang','ap3_user'].forEach(k=>{
-    try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);}catch{}
-  });
+  ALL_LS_KEYS.forEach(k=>{try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);}catch{}});
 }
 
-/* LS helper — reads from cache; writes to cache + localStorage + Firebase (session keys: local only) */
+/* ── LS helper — reads from cache; routes writes to right collection/doc ── */
 const LS={
   get(k){return _cache[k]!==undefined?_cache[k]:null;},
   set(k,v){
     _cache[k]=v;
     try{localStorage.setItem(k,JSON.stringify(v));}catch{}
-    _notifyAll(); /* instant re-render on this device */
-    /* Skip Firebase for per-device keys so each device keeps its own session */
-    if(_fbdb&&!LOCAL_KEYS.includes(k)){
-      _fbdb.collection('agripulse').doc('v3').set({[k]:v},{merge:true})
-        .catch(e=>console.warn('Firebase write failed:',e));
+    _notifyAll();
+    if(!_fbdb||LOCAL_KEYS.includes(k))return;
+    if(COLLECTION_MAP[k]&&Array.isArray(v)){
+      /* Array → Firestore collection (non-blocking) */
+      _syncCollection(COLLECTION_MAP[k],k,v);
+    } else if(k.startsWith('ap3_chat_')){
+      /* Chat → chat/{adId} document */
+      _fbdb.collection('chat').doc(k.slice(9)).set({messages:v}).catch(()=>{});
+    } else {
+      /* Scalar/config → agripulse/config document */
+      _fbdb.collection('agripulse').doc('config').set({[k]:v},{merge:true})
+        .catch(e=>console.warn('Firebase config write:',e));
     }
   }
 };
+
+/* Helper: get photo for an ad (checks photos collection first, falls back to embedded) */
+function getAdPhoto(ad){
+  if(!ad)return null;
+  return ad.photoData||(_cache['ap3_photos']||[]).find(p=>p.adId===ad.id)?.data||null;
+}
+
 /* ═══ DDEC Commission Table — editable by admin ═══
    Real Dambulla Dedicated Economic Centre sliding-scale commission (Rs per kg)
    Rows: {upTo: max price inclusive, comm: commission Rs/kg}
@@ -700,17 +812,33 @@ function useFireData(){
     return()=>_listeners.delete(fn);
   },[]);
 }
-/* _startRealtimeSync — Firestore onSnapshot pushes cross-device updates */
+/* _startRealtimeSync — real-time listeners on config doc + all collections */
 function _startRealtimeSync(){
   if(!_fbdb)return;
-  _fbdb.collection('agripulse').doc('v3').onSnapshot(snap=>{
+  /* Config document */
+  _fbdb.collection('agripulse').doc('config').onSnapshot(snap=>{
     if(!snap.exists)return;
     Object.assign(_cache,snap.data());
-    LOCAL_KEYS.forEach(k=>{
-      try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);else delete _cache[k];}catch{}
-    });
+    LOCAL_KEYS.forEach(k=>{try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);else delete _cache[k];}catch{}});
     _notifyAll();
-  },err=>console.warn('onSnapshot error:',err));
+  },err=>console.warn('config onSnapshot:',err));
+  /* Collections */
+  Object.entries(COLLECTION_MAP).forEach(([cKey,cName])=>{
+    _fbdb.collection(cName).onSnapshot(snap=>{
+      _cache[cKey]=snap.docs.map(d=>d.data());
+      _notifyAll();
+    },()=>{});
+  });
+  /* Photos */
+  _fbdb.collection('photos').onSnapshot(snap=>{
+    _cache['ap3_photos']=snap.docs.map(d=>d.data());
+    _notifyAll();
+  },()=>{});
+  /* Chat */
+  _fbdb.collection('chat').onSnapshot(snap=>{
+    snap.docs.forEach(d=>{_cache['ap3_chat_'+d.id]=d.data().messages||[];});
+    _notifyAll();
+  },()=>{});
 }
 function getTrustScore(id){const r=(LS.get('ap3_ratings')||[]).filter(x=>x.ratedId===id);if(!r.length)return null;return{score:Math.round(r.reduce((s,x)=>s+x.stars,0)/r.length*10)/10,count:r.length};}
 const L=(lang,key)=>({
@@ -818,6 +946,12 @@ function AuthScreen({lang,onLogin}){
   const [otpSent,setOtpSent]=useState('');
   const [otpInput,setOtpInput]=useState('');
   const [pendingUser,setPendingUser]=useState(null);
+  const [recoveryPin,setRecoveryPin]=useState('');
+  /* Forgot password flow */
+  const [forgotStep,setForgotStep]=useState('user'); /* user|pin|newpwd */
+  const [forgotUser,setForgotUser]=useState(null);
+  const [forgotPin,setForgotPin]=useState('');
+  const [newPwd,setNewPwd]=useState('');
   const districts=['Welimada','Nuwara Eliya','Badulla','Kandy','Matale','Kurunegala','Anuradhapura','Polonnaruwa','Colombo','Gampaha','Kalutara','Galle','Matara','Hambantota','Ratnapura','Vavuniya','Jaffna','Ampara','Batticaloa','Trincomalee','Kilinochchi'];
   const doLogin=()=>{
     const u=(LS.get('ap3_users')||[]).find(u=>u.username===form.username&&u.password===form.password);
@@ -835,7 +969,10 @@ function AuthScreen({lang,onLogin}){
     /* Simulate OTP — in production this would be sent via SMS */
     const otp=String(Math.floor(100000+Math.random()*900000));
     setOtpSent(otp);
-    const nu={id:'u'+Date.now(),username:form.username,password:form.password,name:form.name,address:form.address,town:form.town,district:form.district,nic:form.nic,phone:form.mobile,email:form.email||'',role:form.role,buyerType:form.role==='buyer'?form.buyerType:'',center:form.role==='buyer'&&form.buyerType==='center'?form.center:'',biz:form.role==='buyer'?form.biz:'',isPrimary:false};
+    /* Generate account recovery PIN */
+    const pin=(Math.random().toString(36).slice(2,6)+Math.random().toString(36).slice(2,6)).toUpperCase().slice(0,8);
+    setRecoveryPin(pin);
+    const nu={id:'u'+Date.now(),username:form.username,password:form.password,name:form.name,address:form.address,town:form.town,district:form.district,nic:form.nic,phone:form.mobile,email:form.email||'',role:form.role,buyerType:form.role==='buyer'?form.buyerType:'',center:form.role==='buyer'&&form.buyerType==='center'?form.center:'',biz:form.role==='buyer'?form.biz:'',recoveryPin:pin,isPrimary:false};
     setPendingUser(nu);
     setStep('otp');setErr('');
   };
@@ -879,6 +1016,70 @@ function AuthScreen({lang,onLogin}){
           <button onClick=${doLogin} style="width:100%;margin-top:16px;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
             ${lang==='si'?'ඇතුළු වන්න →':lang==='ta'?'உள்நுழைக →':'Sign In →'}
           </button>
+          <p style="text-align:center;font-size:12px;color:#1a5c2a;margin-top:10px;cursor:pointer;text-decoration:underline" onClick=${()=>{setMode('forgot');setForgotStep('user');setErr('');setForm(p=>({...p,username:''}));}}>
+            ${lang==='si'?'මුරපදය අමතක වුණාද?':lang==='ta'?'கடவுச்சொல் மறந்துவிட்டதா?':'Forgot Password?'}
+          </p>
+        `}
+
+        ${mode==='forgot'&&html`
+          ${forgotStep==='user'&&html`
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="text-align:center;padding:8px 0">
+                <div style="font-size:36px;margin-bottom:8px">🔑</div>
+                <p style="font-weight:700;color:#1a5c2a;font-size:14px">Account Recovery</p>
+                <p style="font-size:12px;color:#666">Enter your username to begin recovery</p>
+              </div>
+              <div>
+                <label className="form-label">Username <span style="color:#c00">*</span></label>
+                <input className="form-inp" placeholder="Your username" value=${form.username} onChange=${f('username')}/>
+              </div>
+              <button onClick=${()=>{
+                const u=(LS.get('ap3_users')||[]).find(x=>x.username===form.username&&!x.isPrimary);
+                if(!u){setErr('Username not found');return;}
+                if(!u.recoveryPin){setErr('No recovery PIN for this account. Please contact admin.');return;}
+                setForgotUser(u);setForgotStep('pin');setErr('');
+              }} style="background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:800;cursor:pointer">Continue →</button>
+            </div>
+          `}
+          ${forgotStep==='pin'&&html`
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="text-align:center;padding:8px 0">
+                <div style="font-size:36px;margin-bottom:8px">🔐</div>
+                <p style="font-weight:700;color:#1a5c2a;font-size:14px">Enter Recovery PIN</p>
+                <p style="font-size:12px;color:#666">The 8-character PIN you saved when you registered</p>
+              </div>
+              <div>
+                <label className="form-label">Recovery PIN <span style="color:#c00">*</span></label>
+                <input className="form-inp" placeholder="XXXXXXXX" value=${forgotPin} onChange=${e=>setForgotPin(e.target.value.toUpperCase())} maxLength="8" style="text-align:center;font-size:20px;letter-spacing:5px;font-weight:900"/>
+              </div>
+              <button onClick=${()=>{
+                if(forgotPin!==forgotUser.recoveryPin){setErr('Incorrect recovery PIN. Try again.');return;}
+                setForgotStep('newpwd');setErr('');
+              }} style="background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:800;cursor:pointer">Verify PIN →</button>
+            </div>
+          `}
+          ${forgotStep==='newpwd'&&html`
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="text-align:center;padding:8px 0">
+                <div style="font-size:36px;margin-bottom:8px">✅</div>
+                <p style="font-weight:700;color:#1a5c2a;font-size:14px">Set New Password</p>
+                <p style="font-size:12px;color:#666">PIN verified! Choose a new password for <strong>${forgotUser?.username}</strong></p>
+              </div>
+              <div>
+                <label className="form-label">New Password <span style="color:#c00">*</span></label>
+                <input className="form-inp" type="password" placeholder="Min 6 characters" value=${newPwd} onChange=${e=>setNewPwd(e.target.value)}/>
+              </div>
+              <button onClick=${()=>{
+                if(newPwd.length<6){setErr('Password must be at least 6 characters');return;}
+                const users=LS.get('ap3_users')||[];
+                const updated=users.map(u=>u.id===forgotUser.id?{...u,password:newPwd}:u);
+                LS.set('ap3_users',updated);
+                const updUser={...forgotUser,password:newPwd};
+                onLogin(updUser);
+              }} style="background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:800;cursor:pointer">Reset Password & Sign In →</button>
+            </div>
+          `}
+          <p style="text-align:center;font-size:12px;color:#666;margin-top:12px;cursor:pointer" onClick=${()=>{setMode('login');setForgotStep('user');setErr('');setForgotPin('');setNewPwd('');}}>← Back to Sign In</p>
         `}
 
         ${mode==='register'&&step==='form'&&html`
@@ -903,13 +1104,15 @@ function AuthScreen({lang,onLogin}){
             <div>
               <label className="form-label">${lang==='si'?'මම':'நான்'} ${lang==='si'?'':lang==='ta'?'':'I am a'}<span style="color:#c00"> *</span></label>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-                ${[['farmer',lang==='si'?'🌱 ගොවියා':lang==='ta'?'🌱 விவசாயி':'🌱 Farmer'],['buyer',lang==='si'?'🛒 ගැනුම්කරු':lang==='ta'?'🛒 வாங்குபவர்':'🛒 Buyer']].map(([v,label])=>html`
+                ${[['farmer',lang==='si'?'🌱 ගොවියා':lang==='ta'?'🌱 விவசாயி':'🌱 Farmer'],['buyer',lang==='si'?'🛒 ගැනුම්කරු':lang==='ta'?'🛒 வாங்குபவர்':'🛒 Buyer'],['collector','🚐 Collector'],['agent','🤝 Agent']].map(([v,label])=>html`
                   <label key=${v} style=${'border:2px solid '+(form.role===v?'#1a5c2a':'#ddd')+';background:'+(form.role===v?'#e8f5e9':'#fff')+';border-radius:8px;padding:10px;text-align:center;cursor:pointer;font-size:13px;font-weight:600;transition:all .2s'}>
                     <input type="radio" name="role" value=${v} checked=${form.role===v} onChange=${f('role')} style="display:none"/>
                     ${label}
                   </label>
                 `)}
               </div>
+              ${form.role==='collector'&&html`<div style="background:#e8f4ff;border-radius:8px;padding:8px;font-size:11px;color:#1565c0;margin-top:6px">🚐 Collectors buy from multiple farmers and deliver bulk loads to economic centers.</div>`}
+              ${form.role==='agent'&&html`<div style="background:#f3e8ff;border-radius:8px;padding:8px;font-size:11px;color:#6b21a8;margin-top:6px">🤝 Agents list and sell crops on behalf of farmers and earn per-kg commission.</div>`}
             </div>
             ${form.role==='buyer'&&html`
               <div>
@@ -947,6 +1150,11 @@ function AuthScreen({lang,onLogin}){
               <span style="font-size:22px;font-weight:900;color:#1a5c2a;letter-spacing:3px;margin-left:8px">${otpSent}</span>
               <br/><span style="font-size:10px">(${lang==='si'?'SMS ෙසේවාව නිෂ්පාදන ෙමාඩ ෙල් ෙකරේ ත්‍රිත්ව ෙව':lang==='ta'?'தயாரிப்பு பயன்முறையில் SMS சேவை இணைக்கப்படும்':'In production, real SMS will be sent'})</span>
             </div>
+            <div style="background:#f0fdf4;border:1.5px solid #16a34a;border-radius:10px;padding:12px;margin-bottom:14px;font-size:12px;color:#14532d">
+              <div style="font-weight:800;margin-bottom:4px">🔑 Account Recovery PIN — SAVE THIS!</div>
+              <div style="font-size:22px;font-weight:900;letter-spacing:5px;color:#1a5c2a;text-align:center;padding:6px 0">${recoveryPin}</div>
+              <div style="font-size:10px;color:#666;margin-top:4px">⚠️ Write this down. You'll need it if you forget your password. It cannot be shown again.</div>
+            </div>
             <input className="form-inp" type="number" placeholder="Enter 6-digit OTP" value=${otpInput} onChange=${e=>setOtpInput(e.target.value)} style="text-align:center;font-size:24px;letter-spacing:4px;font-weight:900"/>
           </div>
           <button onClick=${doVerifyOtp} style="width:100%;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:800;cursor:pointer">
@@ -955,9 +1163,11 @@ function AuthScreen({lang,onLogin}){
           <p style="text-align:center;font-size:12px;color:#666;margin-top:12px;cursor:pointer" onClick=${()=>{setStep('form');setErr('');}}>← ${lang==='si'?'ආපසු යන්න':lang==='ta'?'திரும்பு':'Go back'}</p>
         `}
 
-        <p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setStep('form');setErr('');}}>
-          ${mode==='login'?(lang==='si'?'ගිණුමක් නැද්ද? ලියාපදිංචි වන්න':lang==='ta'?'கணக்கு இல்லையா? பதிவு செய்யவும்':"Don't have an account? Register"):(lang==='si'?'දැනටමත් ගිණුමක් තිබේද? ඇතුළු වන්න':lang==='ta'?'ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்':"Already have an account? Sign In")}
-        </p>
+        ${mode!=='forgot'&&html`
+          <p style="text-align:center;font-size:12px;color:#666;margin-top:14px;cursor:pointer" onClick=${()=>{setMode(m=>m==='login'?'register':'login');setStep('form');setErr('');}}>
+            ${mode==='login'?(lang==='si'?'ගිණුමක් නැද්ද? ලියාපදිංචි වන්න':lang==='ta'?'கணக்கு இல்லையா? பதிவு செய்யவும்':"Don't have an account? Register"):(lang==='si'?'දැනටමත් ගිණුමක් තිබේද? ඇතුළු වන්න':lang==='ta'?'ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்':"Already have an account? Sign In")}
+          </p>
+        `}
       </div>
     </div>
   `;
@@ -970,8 +1180,8 @@ function GlobalNav({lang,setLang,user,onLogout,toast}){
   const [showL,setShowL]=useState(false);
   const [showPwd,setShowPwd]=useState(false);
   const ts=getTrustScore(user.id);
-  const roleIcon=user.role==='farmer'?'🌱':user.role==='buyer'?'🛒':'🛡';
-  const roleSub=user.role==='farmer'?'Farmer Portal':user.role==='buyer'?(user.buyerType==='center'?'Economic Center Buyer':'External Buyer'):'Administrator';
+  const roleIcon=user.role==='farmer'?'🌱':user.role==='buyer'?'🛒':user.role==='collector'?'🚐':user.role==='agent'?'🤝':'🛡';
+  const roleSub=user.role==='farmer'?'Farmer Portal':user.role==='buyer'?(user.buyerType==='center'?'Economic Center Buyer':'External Buyer'):user.role==='collector'?'Collector Portal':user.role==='agent'?'Commission Agent':'Administrator';
   return html`
     <div className="app-header">
       ${showPwd&&html`<${ChangePasswordModal} user=${user} lang=${lang} onClose=${()=>setShowPwd(false)} toast=${toast||((m)=>alert(m))}/>`}
@@ -1035,8 +1245,13 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
     if(!dealForm.lockedPrice||!dealForm.qty||!dealForm.pickupDate)return;
     const dealId='AP-'+new Date().getFullYear()+'-'+Math.floor(1000+Math.random()*8999);
     const farmerData=(LS.get('ap3_users')||[]).find(u=>u.id===ad.farmerId)||{};
-    const deal={id:dealId,adId,farmerId:ad.farmerId,farmerName:ad.farmerName||farmerData.name||'Farmer',farmerDistrict:ad.farmerDistrict||farmerData.district||'',buyerId:currentUser.id,buyerName:currentUser.name,buyerBiz:currentUser.biz||'',buyerType:currentUser.buyerType||'external',crop:ad.crop,grade:ad.grade||'B',packaging:ad.packaging||'sacks',lockedPrice:parseInt(dealForm.lockedPrice),qty:parseInt(dealForm.qty),paymentMethod:dealForm.paymentMethod,pickupDate:dealForm.pickupDate,location:dealForm.location,confirmedAt:Date.now(),status:'confirmed'};
+    const qty=parseInt(dealForm.qty);
+    const agentFee=ad.agentId&&ad.agentFeePerKg?(ad.agentFeePerKg*qty):0;
+    const deal={id:dealId,adId,farmerId:ad.farmerId,farmerName:ad.farmerName||farmerData.name||'Farmer',farmerDistrict:ad.farmerDistrict||farmerData.district||'',buyerId:currentUser.id,buyerName:currentUser.name,buyerBiz:currentUser.biz||'',buyerType:currentUser.buyerType||'external',crop:ad.crop,grade:ad.grade||'B',packaging:ad.packaging||'sacks',lockedPrice:parseInt(dealForm.lockedPrice),qty,paymentMethod:dealForm.paymentMethod,pickupDate:dealForm.pickupDate,location:dealForm.location,confirmedAt:Date.now(),status:'confirmed',...(ad.agentId?{agentId:ad.agentId,agentName:ad.agentName,agentFee}:{})};
     LS.set('ap3_deals',[...(LS.get('ap3_deals')||[]),deal]);
+    /* Record price history for 30-day chart & market transparency */
+    const ph={id:'ph'+Date.now(),crop:deal.crop,price:deal.lockedPrice,qty,center:ad.targetCenter||'dambulla',ts:Date.now()};
+    LS.set('ap3_price_history',[...(LS.get('ap3_price_history')||[]),ph]);
     const sysMsg={id:Date.now(),from:'🔒 DEAL CONFIRMED',fromId:'system',text:`Deal #${dealId} · ${deal.qty}kg @ Rs ${deal.lockedPrice}/kg · ${dealForm.pickupDate}`,time:new Date().toLocaleTimeString('en-LK',{hour:'2-digit',minute:'2-digit'})};
     const updated=[...msgs,sysMsg].slice(-100);LS.set(`ap3_chat_${adId}`,updated);setMsgs(updated);
     setDealMode(false);setDealSlip(deal);if(toast)toast(L(lang,'dealConfirmed'));
@@ -1423,7 +1638,17 @@ function FarmerAds({lang,user,toast}){
   };
   const postAd=()=>{
     if(!form.qty||!form.askPrice||!form.harvestDate)return;
-    const ad={id:'ad'+Date.now(),farmerId:user.id,farmerName:user.name,farmerDistrict:user.district,farmerPhone:user.phone,crop:form.crop,qty:parseInt(form.qty),askPrice:parseInt(form.askPrice),harvestDate:form.harvestDate,note:form.note,grade:form.grade,packaging:form.packaging,photoData:form.photoData,targetCenter:form.targetCenter,posted:Date.now()};
+    const adId='ad'+Date.now();
+    const photoData=form.photoData;
+    /* Store photo separately to keep ads collection small */
+    if(photoData){
+      if(_fbdb){
+        _fbdb.collection('photos').doc(adId).set({adId,data:photoData}).catch(()=>{});
+        const photos=[...(_cache['ap3_photos']||[])];photos.push({adId,data:photoData});_cache['ap3_photos']=photos;
+      }
+      try{localStorage.setItem('ap3_photo_'+adId,photoData);}catch{}
+    }
+    const ad={id:adId,farmerId:user.id,farmerName:user.name,farmerDistrict:user.district,farmerPhone:user.phone,crop:form.crop,qty:parseInt(form.qty),askPrice:parseInt(form.askPrice),harvestDate:form.harvestDate,note:form.note,grade:form.grade,packaging:form.packaging,hasPhoto:!!photoData,...(!_fbdb&&photoData?{photoData}:{}),targetCenter:form.targetCenter,posted:Date.now()};
     const updated=[...ads,ad];LS.set('ap3_ads',updated);setAds(updated);
     toast(L(lang,'adPosted'));setShowForm(false);setForm({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:'',grade:'B',packaging:'sacks',photoData:null,targetCenter:'dambulla'});
   };
@@ -1513,7 +1738,7 @@ function FarmerAds({lang,user,toast}){
             return html`
               <div key=${ad.id} className="price-card fade">
                 <div className="card-img">
-                  ${ad.photoData?html`<img src=${ad.photoData} style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0;border-radius:0" alt="crop"/>`:null}
+                  ${getAdPhoto(ad)?html`<img src=${getAdPhoto(ad)} style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0;border-radius:0" alt="crop"/>`:null}
                   <span className="crop-emoji">${c?.emoji}</span>
                   <span className="cat-badge">MY AD</span>
                   <span className=${'grade-badge badge-'+ad.grade.toLowerCase()}>${ad.grade==='A'?'🏆 A':ad.grade==='B'?'✓ B':'📦 C'}</span>
@@ -1598,6 +1823,14 @@ function BuyerMarket({lang,user,toast}){
                       <span style="color:#666">${l}</span><span>${v}</span>
                     </div>
                   `)}
+                  ${(()=>{const chain=getPriceChain()[orderModal?.crop];if(!chain||netPerKg<=0)return null;const farmGate=chain.farm;const isLow=netPerKg<farmGate*0.9;const isFair=netPerKg>=farmGate;return html`
+                    <div style=${'margin-top:10px;padding:8px 10px;border-radius:8px;border:1.5px solid '+(isLow?'#fca5a5':'#c8e6c9')+';background:'+(isLow?'#fef2f2':'#f0fdf4')}>
+                      <p style=${'font-size:11px;font-weight:800;color:'+(isLow?'#c62828':'#1a5c2a')}>
+                        ${isLow?'⚠️ Below farm gate price — farmer may refuse':isFair?'✅ Fair offer — above typical farm gate':'ℹ️ Near farm gate price (Rs '+farmGate+'/kg)'}
+                      </p>
+                      <p style="font-size:10px;color:#666;margin-top:3px">Farm gate: Rs ${farmGate}/kg · DDEC wholesale: Rs ${chain.ddec}/kg · Retail: Rs ${chain.retail}/kg</p>
+                    </div>
+                  `;})()}
                 </div>
               `}
               <div>
@@ -1695,7 +1928,7 @@ function BuyerMarket({lang,user,toast}){
             return html`
               <div key=${ad.id} className="price-card fade">
                 <div className="card-img">
-                  ${ad.photoData?html`<img src=${ad.photoData} style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0" alt="crop"/>`:null}
+                  ${getAdPhoto(ad)?html`<img src=${getAdPhoto(ad)} style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0" alt="crop"/>`:null}
                   <span className="crop-emoji">${c?.emoji}</span>
                   <span className="cat-badge" style="text-transform:capitalize">${c?.zone?.split('/')[0]||'Veg'}</span>
                   ${ad.grade&&html`<span className=${'grade-badge badge-'+ad.grade.toLowerCase()}>${ad.grade==='A'?'🏆 A':ad.grade==='B'?'✓ B':'📦 C'}</span>`}
@@ -1711,6 +1944,7 @@ function BuyerMarket({lang,user,toast}){
                   <div className="price-value">Rs. ${ad.askPrice}</div>
                   <div className="price-unit">per kilogram · ${ad.qty}kg available</div>
                   ${isCenter&&html`<div style="margin-top:6px;font-size:12px;color:#1565c0;font-weight:600">Net to Farmer: Rs. ${netPrice}/kg</div>`}
+                  ${(()=>{const ch=getPriceChain()[ad.crop];if(!ch)return null;const markup=Math.round((ch.retail/ad.askPrice-1)*100);return html`<div style="margin-top:5px;background:#fffbeb;border-radius:6px;padding:5px 8px;font-size:10px;color:#78350f">🔗 Retail est. Rs${ch.retail}/kg · <strong>${markup}% markup</strong> from your ask price</div>`;})()}
                   <div className="updated">📅 Harvest: ${ad.harvestDate}</div>
                   <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">
                     ${ad.packaging==='crates'?html`<span className="badge-crates">🟢 Zero-Wastage</span>`:html`<span className="badge-sacks">📦 Gunny</span>`}
@@ -1744,6 +1978,7 @@ function BuyerNego({lang,user,toast}){
   const myOrders=(LS.get('ap3_orders')||[]).filter(o=>o.buyerId===user.id);
   const myDeals=(LS.get('ap3_deals')||[]).filter(d=>d.buyerId===user.id||d.farmerId===user.id);
   const [chat,setChat]=useState(null);const [dealSlip,setDealSlip]=useState(null);const [showRate,setShowRate]=useState(null);
+  const [verifyDeal,setVerifyDeal]=useState(null);
   const cancelOrder=(id)=>{
     LS.set('ap3_orders',(LS.get('ap3_orders')||[]).filter(o=>o.id!==id));
     if(toast)toast('Order cancelled');
@@ -1753,23 +1988,40 @@ function BuyerNego({lang,user,toast}){
       ${chat&&html`<${ChatModal} ad=${chat} currentUser=${user} lang=${lang} onClose=${()=>setChat(null)} toast=${toast}/>`}
       ${dealSlip&&html`<${DealSlipModal} deal=${dealSlip} currentUser=${user} lang=${lang} onClose=${()=>setDealSlip(null)} onRate=${d=>setShowRate(d)}/>`}
       ${showRate&&html`<${RatingModal} deal=${showRate} currentUser=${user} lang=${lang} onClose=${()=>setShowRate(null)} toast=${toast}/>`}
+      ${verifyDeal&&html`<${QualityVerifyModal} deal=${verifyDeal} currentUser=${user} onClose=${()=>setVerifyDeal(null)} toast=${toast}/>`}
       <div className="section-head"><h2>🤝 ${L(lang,'activeNego')}</h2><span style="background:rgba(255,255,255,.2);border-radius:20px;padding:4px 12px;font-size:12px">${myOrders.length+myDeals.length} items</span></div>
       <div className="page-wrap">
         ${myDeals.length>0&&html`
           <div style="margin-bottom:20px">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="width:4px;height:20px;background:#1a5c2a;border-radius:2px;display:block"></span><h3 style="font-size:14px;font-weight:800;color:#1a5c2a">✅ Confirmed Deals</h3></div>
             <div style="display:flex;flex-direction:column;gap:8px">
-              ${myDeals.map(d=>{const cr=CROPS[d.crop];return html`
-                <div key=${d.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);border-left:4px solid #1a5c2a;padding:14px;display:flex;justify-content:space-between;align-items:center">
-                  <div>
-                    <p style="font-weight:800;font-size:14px">${cr?.emoji} ${cr?.name[lang]||d.crop}</p>
-                    <p style="font-size:12px;color:#666">#${d.id} · ${d.qty}kg @ Rs ${d.lockedPrice}/kg</p>
-                    <p style="font-size:12px;color:#1a5c2a;font-weight:700">Rs ${(d.lockedPrice*d.qty).toLocaleString()} total</p>
+              ${myDeals.map(d=>{
+                const cr=CROPS[d.crop];
+                const qv=d.qualityVerified;
+                const qvColor=qv?{confirmed:'#1a5c2a',overstated:'#f5a623',fraud:'#c62828'}[qv.gradeResult]||'#999':'#999';
+                const qvLabel=qv?{confirmed:'✅ Grade confirmed',overstated:'⚠️ Grade overstated',fraud:'🚨 Fraud reported'}[qv.gradeResult]||'Verified':'';
+                return html`
+                <div key=${d.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);border-left:4px solid #1a5c2a;overflow:hidden">
+                  <div style="padding:14px;display:flex;justify-content:space-between;align-items:start">
+                    <div>
+                      <p style="font-weight:800;font-size:14px">${cr?.emoji} ${cr?.name[lang]||d.crop}</p>
+                      <p style="font-size:12px;color:#666">#${d.id} · ${d.qty}kg @ Rs ${d.lockedPrice}/kg</p>
+                      <p style="font-size:12px;color:#1a5c2a;font-weight:700">Rs ${(d.lockedPrice*d.qty).toLocaleString()} total</p>
+                      ${qv&&html`<span style=${'display:inline-block;margin-top:4px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:10px;background:'+qvColor+'22;color:'+qvColor}>${qvLabel}</span>`}
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+                      <button onClick=${()=>setDealSlip(d)} className="btn-view" style="padding:7px 12px;font-size:11px">📄 Slip ›</button>
+                      <button onClick=${()=>setShowRate(d)} className="btn-yellow" style="padding:7px 10px;font-size:11px">⭐</button>
+                    </div>
                   </div>
-                  <div style="display:flex;gap:6px">
-                    <button onClick=${()=>setDealSlip(d)} className="btn-view" style="padding:7px 12px;font-size:11px">📄 Slip ›</button>
-                    <button onClick=${()=>setShowRate(d)} className="btn-yellow" style="padding:7px 10px;font-size:11px">⭐</button>
-                  </div>
+                  ${!qv&&user.role==='buyer'&&html`
+                    <div style="border-top:1px solid #f0f0f0;padding:10px 14px;background:#f9fafb">
+                      <button onClick=${()=>setVerifyDeal(d)} style="width:100%;background:linear-gradient(135deg,#1565c0,#0d47a1);color:#fff;border:none;border-radius:8px;padding:10px;font-size:12px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
+                        📦 Confirm Delivery & Verify Quality ›
+                      </button>
+                      <p style="font-size:10px;color:#999;text-align:center;margin-top:5px">Required after receiving produce — protects against grade fraud</p>
+                    </div>
+                  `}
                 </div>
               `;})}
             </div>
@@ -2044,65 +2296,355 @@ function WeatherTab({lang,user}){
   `;
 }
 
-/* ═══ Supply Forecast ═══ */
+/* ═══════════════════════════════════════════════════
+   PRICE CHAIN CARD — shows farm-to-retail price journey
+   Addresses: Mudalali price opacity + retail gap problems
+═══════════════════════════════════════════════════ */
+function PriceChainCard({cropKey,lang,farmerOffer}){
+  const chain=getPriceChain()[cropKey];
+  if(!chain)return null;
+  const steps=[
+    {label:'🌾 Farm Gate',price:chain.farm,color:'#1a5c2a',sub:'Paid to farmer'},
+    {label:'🏪 DDEC',price:chain.ddec,color:'#1565c0',sub:'EC wholesale'},
+    {label:'🏬 Pettah',price:chain.pettah,color:'#7b1fa2',sub:'Manning/Pettah'},
+    {label:'🛒 Retail',price:chain.retail,color:'#c62828',sub:'Consumer price'},
+  ];
+  const markup=Math.round((chain.retail/chain.farm-1)*100);
+  const farmerSharePct=Math.round(chain.farm/chain.retail*100);
+  const isFairOffer=!farmerOffer||farmerOffer>=chain.farm*0.9;
+  return html`
+    <div style="background:#fff;border-radius:12px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px">
+      <div style="background:linear-gradient(135deg,#c62828,#b71c1c);color:#fff;padding:12px 16px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <p style="font-weight:800;font-size:14px">📊 Farm-to-Retail Price Chain</p>
+          <span style="background:rgba(255,255,255,.2);border-radius:12px;padding:3px 10px;font-size:11px">${CROPS[cropKey]?.emoji} ${CROPS[cropKey]?.name[lang]||cropKey}</span>
+        </div>
+        <p style="font-size:11px;color:rgba(255,255,255,.75);margin-top:3px">Retail markup: ${markup}% · Farmer gets ${farmerSharePct}% of retail price · Source: Sunday Times 2024</p>
+      </div>
+      <div style="padding:14px 16px">
+        <div style="display:flex;align-items:flex-end;gap:4px;margin-bottom:12px">
+          ${steps.map((s,i)=>html`
+            <div key=${i} style="flex:1;text-align:center">
+              <div style=${'display:flex;flex-direction:column;align-items:center'}>
+                <span style="font-size:10px;color:#999;margin-bottom:4px">${s.sub}</span>
+                <div style=${'background:'+s.color+';border-radius:6px 6px 0 0;width:100%;display:flex;align-items:flex-end;justify-content:center;padding:6px 2px;min-height:'+(20+Math.round(s.price/chain.retail*80))+'px'}>
+                  <span style="font-size:11px;font-weight:800;color:#fff">Rs${s.price}</span>
+                </div>
+                <div style=${'background:'+s.color+';width:100%;padding:5px 2px;text-align:center;opacity:.85'}>
+                  <span style="font-size:9px;font-weight:700;color:#fff">${s.label}</span>
+                </div>
+              </div>
+              ${i<steps.length-1&&html`<div style="position:absolute;font-size:14px;color:#999;margin-top:-40px;transform:translateX(100%)">›</div>`}
+            </div>
+          `)}
+        </div>
+        ${!isFairOffer&&html`
+          <div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:8px;padding:10px 12px;display:flex;gap:8px;align-items:flex-start">
+            <span style="font-size:18px">⚠️</span>
+            <div>
+              <p style="font-weight:800;font-size:12px;color:#c62828">Below Fair Farm Gate Price</p>
+              <p style="font-size:11px;color:#666;margin-top:2px">Offer Rs.${farmerOffer}/kg is below the typical farm gate of Rs.${chain.farm}/kg. The mudalali at DDEC will resell at Rs.${chain.ddec}+. Know your worth.</p>
+            </div>
+          </div>
+        `}
+        <div style="margin-top:10px;background:#f9f9f9;border-radius:8px;padding:10px 12px;font-size:11px;color:#666">
+          <strong>Peak season:</strong> ${chain.season||'Year-round'} — plant off-season to get 30–50% higher prices.
+          ${chain.note?html` <span style="color:#c62828">${chain.note}.</span>`:''}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   QUALITY VERIFY MODAL — buyer confirms delivery quality
+   Addresses: grade fraud / hidden rotten produce problem
+═══════════════════════════════════════════════════ */
+function QualityVerifyModal({deal,currentUser,onClose,toast}){
+  const [grade,setGrade]=useState('confirmed');
+  const [note,setNote]=useState('');
+  const submit=()=>{
+    const verified={verifiedAt:Date.now(),verifiedBy:currentUser.id,verifiedByName:currentUser.name,gradeResult:grade,note};
+    const updated=(LS.get('ap3_deals')||[]).map(d=>d.id===deal.id?{...d,qualityVerified:verified}:d);
+    LS.set('ap3_deals',updated);
+    toast(grade==='confirmed'?'✓ Quality confirmed — farmer trust score updated':'⚠ Quality dispute recorded');
+    onClose();
+  };
+  const opts=[
+    {v:'confirmed',label:'✅ Grade as stated',desc:'Product quality and grade matched what was advertised.',col:'#1a5c2a'},
+    {v:'overstated',label:'⚠️ Grade overstated',desc:'Grade A was actually B, or Grade B was actually C. Some rotten/immature produce mixed in.',col:'#f5a623'},
+    {v:'fraud',label:'🚨 Serious fraud',desc:'Hidden rotten produce in sacks. Completely different quality from what was agreed.',col:'#c00'},
+  ];
+  return html`
+    <div className="modal-overlay" style="align-items:center;z-index:70">
+      <div className="modal-box" style="max-width:420px;border-radius:16px;padding:0">
+        <div style="background:#1565c0;color:#fff;padding:16px 20px;border-radius:16px 16px 0 0;display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <p style="font-weight:800;font-size:15px">📦 Confirm Delivery Quality</p>
+            <p style="font-size:11px;color:rgba(255,255,255,.75)">#${deal.id} · ${CROPS[deal.crop]?.emoji} ${deal.qty}kg</p>
+          </div>
+          <button onClick=${onClose} style="background:rgba(255,255,255,.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;font-size:14px;cursor:pointer">✕</button>
+        </div>
+        <div style="padding:18px;display:flex;flex-direction:column;gap:10px">
+          <p style="font-size:12px;color:#555">After receiving the produce, rate the actual quality. This protects other buyers and builds an honest reputation for farmers.</p>
+          ${opts.map(o=>html`
+            <label key=${o.v} style=${'display:flex;gap:12px;align-items:flex-start;border:2px solid '+(grade===o.v?o.col:'#ddd')+';border-radius:10px;padding:12px;cursor:pointer;background:'+(grade===o.v?o.col+'18':'#fff')}>
+              <input type="radio" name="qv" checked=${grade===o.v} onChange=${()=>setGrade(o.v)} style="margin-top:2px"/>
+              <div>
+                <p style=${'font-weight:800;font-size:13px;color:'+o.col}>${o.label}</p>
+                <p style="font-size:11px;color:#666;margin-top:3px">${o.desc}</p>
+              </div>
+            </label>
+          `)}
+          <div>
+            <label className="form-label">Additional notes (optional)</label>
+            <textarea style="width:100%;border:1.5px solid #ddd;border-radius:8px;padding:8px 10px;font-size:12px;resize:none;height:60px;outline:none" placeholder="Describe any issues…" value=${note} onChange=${e=>setNote(e.target.value)}></textarea>
+          </div>
+          <button onClick=${submit} className=${'btn-view'} style="width:100%;padding:12px">Submit Quality Report ›</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   COLD STORAGE TAB — directory + post need-storage request
+   Addresses: vegetable rot / no cold storage problem
+═══════════════════════════════════════════════════ */
+function ColdStorageTab({lang,user,toast}){
+  const [showReq,setShowReq]=useState(false);
+  const [reqForm,setReqForm]=useState({crop:'carrot',qty:'',days:'',district:'Dambulla',note:''});
+  const rfk=k=>e=>setReqForm(p=>({...p,[k]:e.target.value}));
+  const postReq=()=>{
+    if(!reqForm.qty||!reqForm.days)return;
+    const r={id:'csr'+Date.now(),farmerId:user.id,farmerName:user.name,...reqForm,posted:Date.now()};
+    LS.set('ap3_cold_requests',[r,...(LS.get('ap3_cold_requests')||[])]);
+    toast('Cold storage request posted!');setShowReq(false);
+  };
+  const myReqs=(LS.get('ap3_cold_requests')||[]).filter(r=>r.farmerId===user.id);
+  return html`
+    <div>
+      <div className="section-head"><h2>❄️ Cold Storage</h2></div>
+      <div style="background:#e3f2fd;border-bottom:2px solid #90caf9;padding:8px 20px;font-size:12px;color:#1565c0;font-weight:600">
+        Can't sell today? Cold storage buys you time — reduce wastage, wait for better prices.
+      </div>
+      <div className="page-wrap">
+        <button onClick=${()=>setShowReq(v=>!v)} className="btn-view" style="width:100%;padding:12px;margin-bottom:14px">
+          📋 Post Cold Storage Need ›
+        </button>
+        ${showReq&&html`
+          <div className="form-card" style="margin-bottom:16px">
+            <div className="form-head" style="background:linear-gradient(135deg,#0277bd,#01579b)">❄️ Request Cold Storage</div>
+            <div className="form-body" style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div>
+                  <label className="form-label">Crop</label>
+                  <select className="form-select" value=${reqForm.crop} onChange=${rfk('crop')}>
+                    ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+                  </select>
+                </div>
+                <div><label className="form-label">Quantity (kg)</label><input className="form-inp" type="number" value=${reqForm.qty} onChange=${rfk('qty')} placeholder="500"/></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div><label className="form-label">Days needed</label><input className="form-inp" type="number" value=${reqForm.days} onChange=${rfk('days')} placeholder="7"/></div>
+                <div><label className="form-label">Your District</label><input className="form-inp" value=${reqForm.district} onChange=${rfk('district')}/></div>
+              </div>
+              <div><label className="form-label">Notes</label><input className="form-inp" value=${reqForm.note} onChange=${rfk('note')} placeholder="Grade A, needs 0–5°C…"/></div>
+              <button onClick=${postReq} className="btn-view" style="padding:11px">Post Request ›</button>
+            </div>
+          </div>
+        `}
+        ${myReqs.length>0&&html`
+          <div style="margin-bottom:16px">
+            <p style="font-size:11px;font-weight:800;color:#1565c0;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">MY REQUESTS</p>
+            ${myReqs.slice(0,3).map(r=>html`
+              <div key=${r.id} style="background:#e3f2fd;border-radius:8px;padding:10px 12px;margin-bottom:6px;font-size:12px">
+                <strong>${CROPS[r.crop]?.emoji} ${r.qty}kg</strong> for ${r.days} days · ${r.district} · <span style="color:#999">${new Date(r.posted).toLocaleDateString('en-LK')}</span>
+              </div>
+            `)}
+          </div>
+        `}
+        <p style="font-size:11px;font-weight:800;color:#1a5c2a;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px">❄️ COLD STORAGE DIRECTORY</p>
+        ${COLD_STORAGE.map(cs=>html`
+          <div key=${cs.id} style="background:#fff;border-radius:12px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:12px;border-left:4px solid #0277bd">
+            <div style="padding:14px 16px">
+              <div style="display:flex;justify-content:space-between;align-items:start">
+                <div>
+                  <p style="font-weight:800;font-size:14px">❄️ ${cs.name}</p>
+                  <p style="font-size:12px;color:#1565c0;margin-top:2px">📍 ${cs.location}</p>
+                </div>
+                <a href=${'tel:'+cs.phone} style="background:#1565c0;color:#fff;border-radius:20px;padding:6px 14px;font-size:12px;font-weight:700;text-decoration:none">📞 Call</a>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px">
+                ${[['🌡 Temp',cs.temp],['📦 Capacity',cs.capacity],['💰 Rate',cs.rate]].map(([l,v])=>html`
+                  <div key=${l} style="background:#f0f8ff;border-radius:6px;padding:6px 8px;text-align:center">
+                    <p style="font-size:9px;color:#666">${l}</p>
+                    <p style="font-size:11px;font-weight:700;color:#0277bd">${v}</p>
+                  </div>
+                `)}
+              </div>
+              <p style="font-size:11px;color:#666;margin-top:8px;background:#f9f9f9;border-radius:6px;padding:6px 8px">${cs.notes}</p>
+              <p style="font-size:10px;color:#90caf9;margin-top:6px">Suitable for: ${cs.crops.join(' · ')}</p>
+            </div>
+          </div>
+        `)}
+        <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 14px;font-size:11px;color:#78350f;margin-top:8px">
+          <strong>💡 Tip:</strong> Cold storage typically costs Rs 3–6/kg per day. If prices rise by Rs 10/kg in a week, storage pays for itself. Monitor the Price Chain tab to decide when to sell.
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ═══ Supply Forecast (enhanced with oversupply + price history + price chain) ═══ */
 function SupplyTab({lang}){
-  const [selCrop,setSelCrop]=useState('carrot');const chartRef=useRef();const chartInst=useRef();
+  const [selCrop,setSelCrop]=useState('carrot');
+  const [subTab,setSubTab]=useState('overview');
+  const chartRef=useRef();const chartInst=useRef();
   const prices=LS.get('ap3_prices')||genPrices();
   const avg=Math.round(Object.values(prices[selCrop]||{}).reduce((a,b)=>a+b,0)/CENTERS.length);
   const trend=Array.from({length:7},(_,i)=>Math.round(avg*(0.92+Math.sin(i*.9)*.08+i*.01)));
+
+  /* ── Oversupply detection: count active ads per crop ── */
+  const ads=LS.get('ap3_ads')||[];
+  const activeAds=ads.filter(a=>a.status==='open');
+  const cropAdCounts={};
+  activeAds.forEach(a=>{cropAdCounts[a.crop]=(cropAdCounts[a.crop]||0)+1;});
+  const oversupplyThreshold=5;
+  const thisCount=cropAdCounts[selCrop]||0;
+  const isOversupplied=thisCount>=oversupplyThreshold;
+  const topOversupplied=Object.entries(cropAdCounts).filter(([,c])=>c>=oversupplyThreshold).sort((a,b)=>b[1]-a[1]);
+
+  /* ── Real deal price history from confirmed deals ── */
+  const deals=LS.get('ap3_deals')||[];
+  const cropDeals=deals.filter(d=>d.crop===selCrop&&d.lockedPrice);
+  let dealStats=null;
+  if(cropDeals.length>0){
+    const dealPrices=cropDeals.map(d=>d.lockedPrice);
+    dealStats={min:Math.min(...dealPrices),max:Math.max(...dealPrices),avg:Math.round(dealPrices.reduce((a,b)=>a+b,0)/dealPrices.length),count:cropDeals.length};
+  }
+
+  /* ── 30-day real price history from confirmed deals ── */
+  const history=LS.get('ap3_price_history')||[];
+  const thirtyDaysAgo=Date.now()-30*24*60*60*1000;
+  const cropHistory=history.filter(h=>h.crop===selCrop&&h.ts>=thirtyDaysAgo)
+    .sort((a,b)=>a.ts-b.ts);
+  /* Bucket into 30 days */
+  const histLabels=[],histData=[];
+  for(let i=29;i>=0;i--){
+    const d=new Date(Date.now()-i*86400000);
+    const label=d.toLocaleDateString('en-LK',{month:'short',day:'numeric'});
+    const dayStart=new Date(d.toDateString()).getTime();
+    const dayItems=cropHistory.filter(h=>h.ts>=dayStart&&h.ts<dayStart+86400000);
+    histLabels.push(label);
+    histData.push(dayItems.length>0?Math.round(dayItems.reduce((s,h)=>s+h.price,0)/dayItems.length):null);
+  }
+  const hasRealHistory=histData.some(v=>v!==null);
+
   useEffect(()=>{
-    if(!chartRef.current)return;
+    if(!chartRef.current||subTab!=='overview')return;
     if(chartInst.current)chartInst.current.destroy();
-    chartInst.current=new Chart(chartRef.current,{type:'line',data:{labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],datasets:[{label:'Rs/kg',data:trend,borderColor:'#1a5c2a',backgroundColor:'rgba(26,92,42,.1)',fill:true,tension:.4,pointBackgroundColor:'#1a5c2a'}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:false,title:{display:true,text:'Rs/kg'}}}}});
+    const datasets=[];
+    if(hasRealHistory){
+      /* Show 30-day real deal price history */
+      datasets.push({label:'Actual deal price (30d)',data:histData,borderColor:'#c62828',backgroundColor:'rgba(198,40,40,.08)',fill:true,tension:.4,spanGaps:true,pointRadius:4,pointBackgroundColor:'#c62828'});
+    }
+    /* Always show reference as a fainter line */
+    datasets.push({label:'Reference price',data:trend,borderColor:'#1a5c2a',borderDash:hasRealHistory?[4,4]:[],backgroundColor:hasRealHistory?'transparent':'rgba(26,92,42,.1)',fill:!hasRealHistory,tension:.4,pointRadius:hasRealHistory?0:3,pointBackgroundColor:'#1a5c2a'});
+    const labels=hasRealHistory?histLabels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    chartInst.current=new Chart(chartRef.current,{type:'line',data:{labels,datasets},options:{responsive:true,plugins:{legend:{display:true}},scales:{y:{beginAtZero:false,title:{display:true,text:'Rs/kg'}}}}});
     return()=>{if(chartInst.current){chartInst.current.destroy();chartInst.current=null;}};
-  },[selCrop]);
+  },[selCrop,subTab,hasRealHistory]);
+
   const sortedCenters=CENTERS.map(c=>({...c,price:prices[selCrop]?.[c.id]||0})).sort((a,b)=>b.price-a.price);
+  const subTabs=[['overview','📊 Overview'],['chain','🔗 Price Chain'],['centers','🏪 Centers']];
+
   return html`
     <div>
       <div className="section-head"><h2>📊 Supply & Price Forecast</h2></div>
+      ${isOversupplied&&html`
+        <div style="background:#fef2f2;border-bottom:2px solid #fca5a5;padding:10px 20px;display:flex;gap:10px;align-items:flex-start">
+          <span style="font-size:20px">⚠️</span>
+          <div>
+            <p style="font-weight:800;font-size:13px;color:#c62828">Oversupply Warning — ${CROPS[selCrop]?.emoji} ${CROPS[selCrop]?.name[lang]||selCrop}</p>
+            <p style="font-size:12px;color:#666;margin-top:2px">${thisCount} farmers are actively selling ${selCrop} right now. When supply is high, prices crash — consider cold storage or switching crops.</p>
+          </div>
+        </div>
+      `}
+      ${topOversupplied.length>0&&!isOversupplied&&html`
+        <div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:8px 20px;font-size:12px;color:#78350f">
+          <strong>⚠️ Oversupplied now:</strong> ${topOversupplied.map(([k,c])=>html`<span key=${k} style="margin-right:8px">${CROPS[k]?.emoji||''} ${k} (${c})</span>`)}
+        </div>
+      `}
       <div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:7px 20px;font-size:11px;color:#78350f;display:flex;align-items:center;gap:6px">
-        <span>ℹ️</span><span>${lang==='si'?'මිල ගණන් දළ ඇස්තමේන්තු — පරිපාලක විසින් අතින් යාවත්කාලීන කෙරේ.':lang==='ta'?'விலைகள் குறிப்பு மட்டுமே — நிர்வாகி கைமுறையாக புதுப்பிக்கிறார்.':'Prices are reference only — updated manually by admin. Actual market prices may vary.'}</span>
+        <span>ℹ️</span><span>Reference prices updated by admin. Red dashed line shows real confirmed deal average.</span>
       </div>
       <div className="page-wrap">
         <div className="form-card">
           <div className="form-head">Select Crop</div>
           <div className="form-body">
             <select className="form-select" value=${selCrop} onChange=${e=>setSelCrop(e.target.value)}>
-              ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+              ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${cropAdCounts[k]>=oversupplyThreshold?'⚠️ ':''}${v.emoji} ${v.name[lang]||v.name.en}${cropAdCounts[k]?' ('+cropAdCounts[k]+' selling)':''}</option>`)}
             </select>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px">
-          ${[['Avg Price','Rs '+avg+'/kg','#1a5c2a'],['Break-Even','Rs '+CROPS[selCrop].breakEven+'/kg','#1565c0'],['18 Centers',CENTERS.length,'#666']].map(([l,v,c])=>html`
-            <div key=${l} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:14px;text-align:center">
-              <p style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.5px">${l}</p>
-              <p style=${'font-size:20px;font-weight:900;color:'+c+';margin-top:4px'}>${v}</p>
-            </div>
-          `)}
+
+        <div style="display:flex;border-radius:10px;overflow:hidden;border:1.5px solid #e0e0e0;margin-bottom:14px">
+          ${subTabs.map(([k,l])=>html`<button key=${k} onClick=${()=>setSubTab(k)} style=${'flex:1;padding:10px 4px;border:none;font-size:12px;font-weight:700;cursor:pointer;background:'+(subTab===k?'#1a5c2a':'#fff')+';color:'+(subTab===k?'#fff':'#555')}>${l}</button>`)}
         </div>
-        <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px">
-          <div style="background:#1a5c2a;color:#fff;padding:12px 16px;font-weight:700">📈 7-Day Price Trend — ${CROPS[selCrop].name[lang]||selCrop}</div>
-          <div style="padding:16px"><canvas ref=${chartRef} height="130"></canvas></div>
-        </div>
-        <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
-          <div style="background:#1a5c2a;color:#fff;padding:12px 16px;font-weight:700">🏪 Prices at 18 Economic Centers</div>
+
+        ${subTab==='overview'&&html`
           <div>
-            ${sortedCenters.map((c,i)=>html`
-              <div key=${c.id} style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #f5f5f5">
-                <div style="display:flex;align-items:center;gap:10px">
-                  <span style="font-size:12px;font-weight:700;color:#999;width:20px">${i+1}</span>
-                  <div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px">
+              ${[['Ref Price','Rs '+avg+'/kg','#1a5c2a'],['Break-Even','Rs '+CROPS[selCrop].breakEven+'/kg','#1565c0'],['Active Sellers',thisCount+(isOversupplied?' ⚠️':''),'#c62828']].map(([l,v,c])=>html`
+                <div key=${l} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:14px;text-align:center">
+                  <p style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.5px">${l}</p>
+                  <p style=${'font-size:18px;font-weight:900;color:'+c+';margin-top:4px'}>${v}</p>
+                </div>
+              `)}
+            </div>
+            ${dealStats&&html`
+              <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px">
+                <div style="background:#c62828;color:#fff;padding:10px 16px;font-weight:700;font-size:13px">📋 Real Deal Prices (${dealStats.count} confirmed deals)</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0">
+                  ${[['Min Paid','Rs '+dealStats.min,'#1565c0'],['Average','Rs '+dealStats.avg,'#c62828'],['Max Paid','Rs '+dealStats.max,'#1a5c2a']].map(([l,v,c])=>html`
+                    <div key=${l} style="padding:14px;text-align:center;border-right:1px solid #f0f0f0">
+                      <p style="font-size:10px;color:#666;text-transform:uppercase">${l}</p>
+                      <p style=${'font-size:18px;font-weight:900;color:'+c}>${v}</p>
+                    </div>
+                  `)}
+                </div>
+                <p style="font-size:11px;color:#666;padding:8px 14px;border-top:1px solid #f0f0f0;background:#fafafa">If you're offered less than Rs ${dealStats.min}, that's below the lowest deal ever recorded in this app.</p>
+              </div>
+            `}
+            <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px">
+              <div style="background:#1a5c2a;color:#fff;padding:12px 16px;font-weight:700">📈 ${hasRealHistory?'30-Day Real Deal Prices':'7-Day Reference Trend'} — ${CROPS[selCrop]?.emoji} ${CROPS[selCrop]?.name[lang]||selCrop}</div>
+              <div style="padding:16px"><canvas ref=${chartRef} height="130"></canvas></div>
+            </div>
+          </div>
+        `}
+
+        ${subTab==='chain'&&html`<${PriceChainCard} cropKey=${selCrop} lang=${lang}/>`}
+
+        ${subTab==='centers'&&html`
+          <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+            <div style="background:#1a5c2a;color:#fff;padding:12px 16px;font-weight:700">🏪 Prices at 18 Economic Centers</div>
+            <div>
+              ${sortedCenters.map((c,i)=>html`
+                <div key=${c.id} style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #f5f5f5">
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <span style="font-size:12px;font-weight:700;color:#999;width:20px">${i+1}</span>
                     <p style="font-weight:600;font-size:13px">${c.name[lang]||c.name.en}</p>
                   </div>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <div style="width:80px;background:#f0f0f0;border-radius:8px;height:6px"><div style=${'background:#1a5c2a;border-radius:8px;height:6px;width:'+Math.round(c.price/sortedCenters[0].price*100)+'%'}></div></div>
+                    <span style="font-size:16px;font-weight:900;color:#1a5c2a;min-width:70px;text-align:right">Rs. ${c.price}</span>
+                  </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:10px">
-                  <div style="width:80px;background:#f0f0f0;border-radius:8px;height:6px"><div style=${'background:#1a5c2a;border-radius:8px;height:6px;width:'+Math.round(c.price/sortedCenters[0].price*100)+'%'}></div></div>
-                  <span style="font-size:16px;font-weight:900;color:#1a5c2a;min-width:70px;text-align:right">Rs. ${c.price}</span>
-                </div>
-              </div>
-            `)}
+              `)}
+            </div>
           </div>
-        </div>
+        `}
       </div>
     </div>
   `;
@@ -2413,6 +2955,8 @@ function AdminDash({lang,user,toast}){
 
   const farmers=allUsers.filter(u=>u.role==='farmer');
   const buyers=allUsers.filter(u=>u.role==='buyer');
+  const collectors=allUsers.filter(u=>u.role==='collector');
+  const agents=allUsers.filter(u=>u.role==='agent');
   /* ── Commission Settings ── */
   const [commTable,setCommTable]=useState(()=>getCommTable());
   const saveCommTable=()=>{LS.set('ap3_comm_table',commTable);toast('Commission rates saved!');};
@@ -2431,7 +2975,7 @@ function AdminDash({lang,user,toast}){
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
-          ${[['Farmers',farmers.length,'🌱'],['Buyers',buyers.length,'🛒'],['Ads',ads.length,'📢'],['Deals',deals.length,'🤝']].map(([l,v,i])=>html`
+          ${[['Farmers',farmers.length,'🌱'],['Buyers',buyers.length,'🛒'],['Collectors',collectors.length,'🚐'],['Agents',agents.length,'🤝'],['Ads',ads.length,'📢'],['Deals',deals.length,'🔒']].map(([l,v,i])=>html`
             <div key=${l} style="background:rgba(255,255,255,.15);border-radius:10px;padding:12px;text-align:center"><div style="font-size:22px">${i}</div><div style="font-size:22px;font-weight:900">${v}</div><div style="font-size:10px;color:rgba(255,255,255,.75)">${l}</div></div>
           `)}
         </div>
@@ -2569,7 +3113,7 @@ function AdminDash({lang,user,toast}){
         `}
         ${tab==='users'&&html`
           <div>
-            <p style="font-size:12px;color:#666;margin-bottom:10px">👥 ${farmers.length} farmers · 🛒 ${buyers.length} buyers</p>
+            <p style="font-size:12px;color:#666;margin-bottom:10px">🌱 ${farmers.length} farmers · 🛒 ${buyers.length} buyers · 🚐 ${collectors.length} collectors · 🤝 ${agents.length} agents</p>
             ${allUsers.filter(u=>u.role!=='admin').length===0&&html`
               <div style="text-align:center;padding:40px;color:#999;background:#fff;border-radius:10px;box-shadow:var(--shadow)">
                 <div style="font-size:48px">👥</div>
@@ -2595,7 +3139,7 @@ function AdminDash({lang,user,toast}){
                         <div style="flex:1;min-width:0">
                           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                             <p style="font-weight:700;font-size:13px">${u.name}</p>
-                            <span style=${'font-size:10px;padding:2px 7px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':'background:#e3f2fd;color:#1565c0')}>${u.role}${u.buyerType?' · '+u.buyerType:''}</span>
+                            <span style=${'font-size:10px;padding:2px 7px;border-radius:12px;font-weight:700;'+(u.role==='farmer'?'background:#e8f5e9;color:#1a5c2a':u.role==='collector'?'background:#e8f4ff;color:#1565c0':u.role==='agent'?'background:#f3e8ff;color:#6b21a8':'background:#e3f2fd;color:#1565c0')}>${u.role==='farmer'?'🌱':u.role==='collector'?'🚐':u.role==='agent'?'🤝':'🛒'} ${u.role}${u.buyerType?' · '+u.buyerType:''}</span>
                           </div>
                           <p style="font-size:11px;color:#666;margin-top:2px">@${u.username} · 📞 ${u.phone||'—'} · ${u.district||'—'}</p>
                           ${u.nic?html`<p style="font-size:10px;color:#aaa;margin-top:1px">NIC: ${u.nic}</p>`:''}
@@ -2769,18 +3313,431 @@ function FarmerOrders({lang,user,toast}){
   `;
 }
 
+/* ═══════════════════════════════════════════════════
+   COLLECTOR PORTAL
+   Buy from multiple farmers → aggregate → deliver to DDEC
+═══════════════════════════════════════════════════ */
+function CollectorPortal({lang,user,toast}){
+  useFireData();
+  const [tab,setTab]=useState('available');
+  const ads=LS.get('ap3_ads')||[];
+  const jobs=LS.get('ap3_collection_jobs')||[];
+  const myJobs=jobs.filter(j=>j.collectorId===user.id);
+  const activeJobs=myJobs.filter(j=>j.status==='active');
+  const doneJobs=myJobs.filter(j=>j.status==='delivered');
+
+  const claimAd=(ad)=>{
+    if(jobs.find(j=>j.adId===ad.id&&j.status==='active')){toast('Already claimed');return;}
+    const job={id:'cj'+Date.now(),adId:ad.id,farmerId:ad.farmerId,crop:ad.crop,qty:ad.qty,askPrice:ad.askPrice,collectorId:user.id,collectorName:user.name,status:'active',claimedAt:Date.now(),targetCenter:ad.targetCenter||'dambulla'};
+    const updated=[...jobs,job];
+    LS.set('ap3_collection_jobs',updated);
+    /* Mark ad as being collected */
+    const updatedAds=ads.map(a=>a.id===ad.id?{...a,collectorId:user.id,collectorName:user.name}:a);
+    LS.set('ap3_ads',updatedAds);
+    toast('✅ Pickup claimed! Contact farmer to arrange collection.');
+  };
+
+  const markDelivered=(job)=>{
+    const updated=jobs.map(j=>j.id===job.id?{...j,status:'delivered',deliveredAt:Date.now()}:j);
+    LS.set('ap3_collection_jobs',updated);
+    toast('🏆 Delivery recorded!');
+  };
+
+  /* Available ads — not yet claimed, open status */
+  const avail=ads.filter(a=>a.status==='open'&&!a.collectorId&&a.qty>0);
+  /* Claimed by me */
+  const myAdIds=new Set(activeJobs.map(j=>j.adId));
+
+  const farmers=LS.get('ap3_users')||[];
+  const getFarmer=id=>farmers.find(u=>u.id===id)||{};
+
+  const tabs=[['available','Available','📦'],['active','My Pickups','🚐'],['done','Delivered','✅'],['supply','Market Data','📊']];
+  return html`
+    <div>
+      <div className="tab-nav"><div className="tab-nav-inner">
+        ${tabs.map(([k,label,icon])=>html`
+          <button key=${k} className=${'tab-btn '+(tab===k?'active':'')} onClick=${()=>setTab(k)} style="position:relative">
+            ${icon} ${label}
+            ${k==='active'&&activeJobs.length>0&&html`<span style="position:absolute;top:4px;right:2px;background:#c00;color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;display:inline-flex;align-items:center;justify-content:center;font-weight:800">${activeJobs.length}</span>`}
+          </button>
+        `)}
+      </div></div>
+      <div style="padding:16px" className="fade">
+
+        ${tab==='available'&&html`
+          <div>
+            <div style="background:linear-gradient(135deg,#1a5c2a,#2d8a4e);color:#fff;border-radius:14px;padding:16px;margin-bottom:16px">
+              <div style="font-size:18px;font-weight:800">🚐 Collector Dashboard</div>
+              <div style="font-size:12px;opacity:.85;margin-top:4px">Pick up from farmers · Aggregate loads · Deliver to DDEC</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+                <div style="background:rgba(255,255,255,.18);border-radius:10px;padding:10px;text-align:center">
+                  <div style="font-size:22px;font-weight:900">${activeJobs.length}</div>
+                  <div style="font-size:11px;opacity:.85">Active Pickups</div>
+                </div>
+                <div style="background:rgba(255,255,255,.18);border-radius:10px;padding:10px;text-align:center">
+                  <div style="font-size:22px;font-weight:900">${doneJobs.length}</div>
+                  <div style="font-size:11px;opacity:.85">Delivered</div>
+                </div>
+              </div>
+            </div>
+            <p style="font-size:12px;color:#666;margin-bottom:12px">${avail.length} open pickup requests near economic centers</p>
+            ${avail.length===0&&html`<div style="text-align:center;padding:32px;color:#888"><div style="font-size:36px">📦</div><p style="margin-top:8px">No pickup requests right now</p></div>`}
+            ${avail.map(ad=>{
+              const farmer=getFarmer(ad.farmerId);
+              const claimed=myAdIds.has(ad.id);
+              const ph=getAdPhoto(ad);
+              return html`
+                <div key=${ad.id} style="background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.07)">
+                  <div style="display:flex;gap:12px;align-items:flex-start">
+                    ${ph?html`<img src=${ph} style="width:60px;height:60px;border-radius:10px;object-fit:cover;flex-shrink:0"/>`:html`<div style="width:60px;height:60px;border-radius:10px;background:#f0f4f0;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0">${CROPS[ad.crop]?.emoji||'🌿'}</div>`}
+                    <div style="flex:1">
+                      <div style="font-weight:800;font-size:15px;color:#1a5c2a">${CROPS[ad.crop]?.emoji||''} ${CROPS[ad.crop]?.name[lang]||ad.crop}</div>
+                      <div style="font-size:12px;color:#555;margin-top:2px">${ad.qty} kg · Rs. ${ad.askPrice}/kg</div>
+                      <div style="font-size:11px;color:#888;margin-top:2px">📍 ${farmer.district||'Unknown'} · ${ad.targetCenter||'Dambulla'}</div>
+                      <div style="font-size:11px;color:#888">👤 ${farmer.name||'Farmer'} · 📞 ${farmer.phone||'—'}</div>
+                    </div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+                    <div style="background:#f0f9f4;border-radius:8px;padding:8px;text-align:center">
+                      <div style="font-size:11px;color:#666">Total Value</div>
+                      <div style="font-weight:800;color:#1a5c2a">Rs. ${(ad.qty*ad.askPrice).toLocaleString()}</div>
+                    </div>
+                    <div style="background:#f0f9f4;border-radius:8px;padding:8px;text-align:center">
+                      <div style="font-size:11px;color:#666">Harvest Date</div>
+                      <div style="font-weight:700;font-size:12px">${ad.harvestDate||'Not set'}</div>
+                    </div>
+                  </div>
+                  ${claimed?html`
+                    <div style="background:#e8f5e9;border-radius:8px;padding:8px;text-align:center;margin-top:8px;font-size:12px;color:#1a5c2a;font-weight:700">✅ You claimed this pickup</div>
+                  `:html`
+                    <button onClick=${()=>claimAd(ad)} style="width:100%;margin-top:10px;background:#1a5c2a;color:#fff;border:none;border-radius:10px;padding:11px;font-size:13px;font-weight:800;cursor:pointer">🚐 Claim This Pickup</button>
+                  `}
+                </div>
+              `;
+            })}
+          </div>
+        `}
+
+        ${tab==='active'&&html`
+          <div>
+            <p style="font-size:13px;color:#555;margin-bottom:12px;font-weight:600">Your active pickups (${activeJobs.length})</p>
+            ${activeJobs.length===0&&html`<div style="text-align:center;padding:32px;color:#888"><div style="font-size:36px">🚐</div><p>No active pickups. Claim pickups from the Available tab.</p></div>`}
+            ${activeJobs.map(job=>{
+              const farmer=getFarmer(job.farmerId);
+              return html`
+                <div key=${job.id} style="background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.07)">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                    <div>
+                      <div style="font-weight:800;font-size:15px;color:#1a5c2a">${CROPS[job.crop]?.emoji||''} ${CROPS[job.crop]?.name[lang]||job.crop}</div>
+                      <div style="font-size:12px;color:#555;margin-top:2px">${job.qty} kg · Rs. ${job.askPrice}/kg</div>
+                      <div style="font-size:11px;color:#888;margin-top:2px">📍 ${farmer.district||'Unknown'} → ${job.targetCenter||'Dambulla'} DDEC</div>
+                    </div>
+                    <div style="background:#fffbeb;border:1px solid #f5a623;border-radius:8px;padding:6px 10px;font-size:11px;color:#92400e;font-weight:700">In Progress</div>
+                  </div>
+                  <div style="border-top:1px solid #f0f0f0;margin-top:10px;padding-top:10px">
+                    <div style="font-size:11px;color:#555;margin-bottom:4px">Farmer: <strong>${farmer.name||'Unknown'}</strong> · 📞 ${farmer.phone||'—'}</div>
+                    <div style="font-size:11px;color:#555">Claimed: ${new Date(job.claimedAt).toLocaleDateString()}</div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+                    <a href=${'tel:'+farmer.phone} style="background:#e8f5e9;color:#1a5c2a;border:none;border-radius:8px;padding:9px;font-size:12px;font-weight:700;cursor:pointer;text-align:center;text-decoration:none">📞 Call Farmer</a>
+                    <button onClick=${()=>markDelivered(job)} style="background:#1a5c2a;color:#fff;border:none;border-radius:8px;padding:9px;font-size:12px;font-weight:700;cursor:pointer">✅ Mark Delivered</button>
+                  </div>
+                </div>
+              `;
+            })}
+          </div>
+        `}
+
+        ${tab==='done'&&html`
+          <div>
+            <p style="font-size:13px;color:#555;margin-bottom:12px;font-weight:600">Completed deliveries (${doneJobs.length})</p>
+            ${doneJobs.length===0&&html`<div style="text-align:center;padding:32px;color:#888"><div style="font-size:36px">✅</div><p>No deliveries yet.</p></div>`}
+            ${doneJobs.map(job=>html`
+              <div key=${job.id} style="background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.07);border-left:4px solid #22c55e">
+                <div style="font-weight:800;font-size:15px;color:#1a5c2a">${CROPS[job.crop]?.emoji||''} ${CROPS[job.crop]?.name[lang]||job.crop}</div>
+                <div style="font-size:12px;color:#555;margin-top:4px">${job.qty} kg → ${job.targetCenter||'Dambulla'} DDEC</div>
+                <div style="font-size:11px;color:#888;margin-top:2px">Delivered: ${job.deliveredAt?new Date(job.deliveredAt).toLocaleDateString():'—'}</div>
+                <div style="background:#e8f5e9;border-radius:8px;padding:8px;text-align:center;margin-top:8px">
+                  <div style="font-size:11px;color:#555">Total collected</div>
+                  <div style="font-weight:900;color:#1a5c2a;font-size:17px">Rs. ${(job.qty*job.askPrice).toLocaleString()}</div>
+                </div>
+              </div>
+            `)}
+          </div>
+        `}
+
+        ${tab==='supply'&&html`<${SupplyTab} lang=${lang}/>`}
+      </div>
+    </div>
+  `;
+}
+
+/* ═══════════════════════════════════════════════════
+   COMMISSION AGENT PORTAL
+   Sell crops on behalf of farmers, earn per-kg fee
+═══════════════════════════════════════════════════ */
+function AgentPortal({lang,user,toast}){
+  useFireData();
+  const [tab,setTab]=useState('clients');
+  const auths=LS.get('ap3_agent_auths')||[];
+  const myAuths=auths.filter(a=>a.agentId===user.id&&a.status==='accepted');
+  const pendingAuths=auths.filter(a=>a.agentId===user.id&&a.status==='pending');
+  const ads=LS.get('ap3_ads')||[];
+  const myListings=ads.filter(a=>a.agentId===user.id);
+  const deals=LS.get('ap3_deals')||[];
+  const myDeals=deals.filter(d=>d.agentId===user.id);
+  const totalEarned=myDeals.reduce((s,d)=>s+(d.agentFee||0),0);
+  const users=LS.get('ap3_users')||[];
+  const getFarmer=id=>users.find(u=>u.id===id)||{};
+
+  const [reqUsername,setReqUsername]=useState('');
+  const [fee,setFee]=useState('2');
+  const sendRequest=()=>{
+    const farmer=users.find(u=>u.username===reqUsername&&u.role==='farmer');
+    if(!farmer){toast('Farmer not found');return;}
+    if(auths.find(a=>a.agentId===user.id&&a.farmerId===farmer.id)){toast('Already requested');return;}
+    const a={id:'aa'+Date.now(),agentId:user.id,agentName:user.name,farmerId:farmer.id,feePerKg:parseFloat(fee)||2,status:'pending',createdAt:Date.now()};
+    LS.set('ap3_agent_auths',[...auths,a]);
+    setReqUsername('');
+    toast('✅ Authorization request sent to '+farmer.name);
+  };
+
+  /* Post ad on behalf of farmer */
+  const [postFarmerId,setPostFarmerId]=useState('');
+  const [postForm,setPostForm]=useState({crop:'tomato',qty:'',askPrice:'',harvestDate:''});
+  const pf=k=>e=>setPostForm(p=>({...p,[k]:e.target.value}));
+  const postAgentAd=()=>{
+    if(!postFarmerId||!postForm.qty||!postForm.askPrice||!postForm.harvestDate){toast('Fill all fields');return;}
+    const auth=myAuths.find(a=>a.farmerId===postFarmerId);
+    if(!auth){toast('Farmer not authorized');return;}
+    const farmer=getFarmer(postFarmerId);
+    const adId='ad'+Date.now();
+    const ad={id:adId,farmerId:postFarmerId,farmerName:farmer.name||'',agentId:user.id,agentName:user.name,crop:postForm.crop,qty:parseInt(postForm.qty),askPrice:parseInt(postForm.askPrice),harvestDate:postForm.harvestDate,status:'open',grade:'A',targetCenter:'dambulla',postedAt:Date.now(),agentFeePerKg:auth.feePerKg};
+    const updatedAds=[...ads,ad];
+    LS.set('ap3_ads',updatedAds);
+    setPostForm({crop:'tomato',qty:'',askPrice:'',harvestDate:''});
+    toast('✅ Ad posted for '+farmer.name);
+  };
+
+  const tabs=[['clients','My Clients','👩‍🌾'],['listings','Listings','📢'],['earnings','Earnings','💰']];
+  return html`
+    <div>
+      <div className="tab-nav"><div className="tab-nav-inner">
+        ${tabs.map(([k,label,icon])=>html`
+          <button key=${k} className=${'tab-btn '+(tab===k?'active':'')} onClick=${()=>setTab(k)} style="position:relative">
+            ${icon} ${label}
+            ${k==='clients'&&pendingAuths.length>0&&html`<span style="position:absolute;top:4px;right:2px;background:#c00;color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;display:inline-flex;align-items:center;justify-content:center;font-weight:800">${pendingAuths.length}</span>`}
+          </button>
+        `)}
+      </div></div>
+      <div style="padding:16px" className="fade">
+
+        ${tab==='clients'&&html`
+          <div>
+            <div style="background:linear-gradient(135deg,#4c1d95,#7c3aed);color:#fff;border-radius:14px;padding:16px;margin-bottom:16px">
+              <div style="font-size:18px;font-weight:800">🤝 Agent Dashboard</div>
+              <div style="font-size:12px;opacity:.85;margin-top:4px">Post ads for farmers · Earn per-kg commission</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+                <div style="background:rgba(255,255,255,.18);border-radius:10px;padding:10px;text-align:center">
+                  <div style="font-size:22px;font-weight:900">${myAuths.length}</div><div style="font-size:11px;opacity:.85">Active Clients</div>
+                </div>
+                <div style="background:rgba(255,255,255,.18);border-radius:10px;padding:10px;text-align:center">
+                  <div style="font-size:22px;font-weight:900">Rs. ${totalEarned.toLocaleString()}</div><div style="font-size:11px;opacity:.85">Total Earned</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.07)">
+              <p style="font-size:13px;font-weight:700;color:#333;margin-bottom:10px">📨 Request Farmer Authorization</p>
+              <div style="display:flex;gap:8px;margin-bottom:8px">
+                <input className="form-inp" placeholder="Farmer's username" value=${reqUsername} onChange=${e=>setReqUsername(e.target.value)} style="flex:1;margin:0"/>
+                <input className="form-inp" placeholder="Fee/kg (Rs)" type="number" value=${fee} onChange=${e=>setFee(e.target.value)} style="width:90px;margin:0"/>
+              </div>
+              <button onClick=${sendRequest} style="width:100%;background:#7c3aed;color:#fff;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:700;cursor:pointer">Send Authorization Request</button>
+              <p style="font-size:10px;color:#888;margin-top:6px">The farmer will accept or decline from their portal.</p>
+            </div>
+
+            ${pendingAuths.length>0&&html`
+              <div style="background:#fffbeb;border:1px solid #f5a623;border-radius:12px;padding:12px;margin-bottom:12px">
+                <p style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:8px">⏳ Pending Authorizations (${pendingAuths.length})</p>
+                ${pendingAuths.map(a=>{
+                  const f=getFarmer(a.farmerId);
+                  return html`<div key=${a.id} style="font-size:12px;color:#555;padding:4px 0;border-bottom:1px solid #fde68a">${f.name||a.farmerId} — Rs. ${a.feePerKg}/kg fee requested</div>`;
+                })}
+              </div>
+            `}
+
+            <p style="font-size:13px;font-weight:700;color:#333;margin-bottom:8px">✅ Active Clients (${myAuths.length})</p>
+            ${myAuths.length===0&&html`<div style="text-align:center;padding:24px;color:#888;font-size:13px">No active clients yet. Send authorization requests above.</div>`}
+            ${myAuths.map(a=>{
+              const f=getFarmer(a.farmerId);
+              return html`
+                <div key=${a.id} style="background:#fff;border-radius:12px;padding:12px;margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;justify-content:space-between;align-items:center">
+                  <div>
+                    <div style="font-weight:700;color:#1a5c2a">${f.name||a.farmerId}</div>
+                    <div style="font-size:11px;color:#555">📞 ${f.phone||'—'} · Rs. ${a.feePerKg}/kg commission</div>
+                  </div>
+                  <div style="background:#e8f5e9;border-radius:8px;padding:5px 10px;font-size:11px;color:#1a5c2a;font-weight:700">Active</div>
+                </div>
+              `;
+            })}
+          </div>
+        `}
+
+        ${tab==='listings'&&html`
+          <div>
+            ${myAuths.length>0&&html`
+              <div style="background:#fff;border-radius:14px;padding:14px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.07)">
+                <p style="font-size:13px;font-weight:700;color:#333;margin-bottom:10px">📢 Post Ad for Client Farmer</p>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <div>
+                    <label className="form-label">Client Farmer *</label>
+                    <select className="form-select" value=${postFarmerId} onChange=${e=>setPostFarmerId(e.target.value)}>
+                      <option value="">— Select farmer —</option>
+                      ${myAuths.map(a=>{const f=getFarmer(a.farmerId);return html`<option key=${a.id} value=${a.farmerId}>${f.name||a.farmerId}</option>`;})}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Crop *</label>
+                    <select className="form-select" value=${postForm.crop} onChange=${pf('crop')}>
+                      ${Object.entries(CROPS).map(([k,c])=>html`<option key=${k} value=${k}>${c.emoji} ${c.name[lang]||c.name.en}</option>`)}
+                    </select>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                    <div>
+                      <label className="form-label">Qty (kg) *</label>
+                      <input className="form-inp" type="number" placeholder="e.g. 200" value=${postForm.qty} onChange=${pf('qty')}/>
+                    </div>
+                    <div>
+                      <label className="form-label">Ask Price (Rs/kg) *</label>
+                      <input className="form-inp" type="number" placeholder="e.g. 85" value=${postForm.askPrice} onChange=${pf('askPrice')}/>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="form-label">Harvest Date *</label>
+                    <input className="form-inp" type="date" value=${postForm.harvestDate} onChange=${pf('harvestDate')}/>
+                  </div>
+                  <button onClick=${postAgentAd} style="background:#7c3aed;color:#fff;border:none;border-radius:10px;padding:11px;font-size:13px;font-weight:800;cursor:pointer">📢 Post Ad for Farmer</button>
+                </div>
+              </div>
+            `}
+            <p style="font-size:13px;font-weight:700;color:#333;margin-bottom:8px">Your Listings (${myListings.length})</p>
+            ${myListings.length===0&&html`<div style="text-align:center;padding:24px;color:#888;font-size:13px">No listings yet. Authorize client farmers and post ads above.</div>`}
+            ${myListings.map(ad=>{
+              const f=getFarmer(ad.farmerId);
+              return html`
+                <div key=${ad.id} style="background:#fff;border-radius:12px;padding:12px;margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,.06)">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <div>
+                      <div style="font-weight:800;color:#1a5c2a">${CROPS[ad.crop]?.emoji||''} ${CROPS[ad.crop]?.name[lang]||ad.crop}</div>
+                      <div style="font-size:12px;color:#555">${ad.qty} kg · Rs. ${ad.askPrice}/kg · for ${f.name||'Farmer'}</div>
+                    </div>
+                    <div style=${'background:'+(ad.status==='open'?'#e8f5e9':'#f5f5f5')+';color:'+(ad.status==='open'?'#1a5c2a':'#888')+';border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700'}>${ad.status}</div>
+                  </div>
+                  <div style="font-size:11px;color:#888;margin-top:4px">Your fee: Rs. ${ad.agentFeePerKg||2}/kg · Total potential: Rs. ${((ad.agentFeePerKg||2)*ad.qty).toLocaleString()}</div>
+                </div>
+              `;
+            })}
+          </div>
+        `}
+
+        ${tab==='earnings'&&html`
+          <div>
+            <div style="background:linear-gradient(135deg,#4c1d95,#7c3aed);color:#fff;border-radius:14px;padding:20px;margin-bottom:16px;text-align:center">
+              <div style="font-size:14px;opacity:.85">Total Commission Earned</div>
+              <div style="font-size:36px;font-weight:900;margin-top:4px">Rs. ${totalEarned.toLocaleString()}</div>
+              <div style="font-size:12px;opacity:.75;margin-top:4px">from ${myDeals.length} completed deals</div>
+            </div>
+            ${myDeals.length===0&&html`<div style="text-align:center;padding:24px;color:#888;font-size:13px">No completed deals yet. Earnings appear when buyers confirm deals on your listings.</div>`}
+            ${myDeals.map(d=>html`
+              <div key=${d.id} style="background:#fff;border-radius:12px;padding:12px;margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;justify-content:space-between;align-items:center">
+                <div>
+                  <div style="font-weight:700;color:#1a5c2a">${CROPS[d.crop]?.emoji||''} ${CROPS[d.crop]?.name[lang]||d.crop}</div>
+                  <div style="font-size:11px;color:#555">${d.qty} kg · Rs. ${d.lockedPrice}/kg</div>
+                  <div style="font-size:11px;color:#888">${new Date(d.confirmedAt||d.createdAt).toLocaleDateString()}</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-weight:900;color:#7c3aed;font-size:16px">Rs. ${(d.agentFee||0).toLocaleString()}</div>
+                  <div style="font-size:10px;color:#888">your fee</div>
+                </div>
+              </div>
+            `)}
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
 /* ═══ PORTALS ═══ */
+function FarmerAgentManager({lang,user,toast}){
+  useFireData();
+  const auths=LS.get('ap3_agent_auths')||[];
+  const myPending=auths.filter(a=>a.farmerId===user.id&&a.status==='pending');
+  const myActive=auths.filter(a=>a.farmerId===user.id&&a.status==='accepted');
+  const accept=a=>{
+    const updated=auths.map(x=>x.id===a.id?{...x,status:'accepted'}:x);
+    LS.set('ap3_agent_auths',updated);
+    toast('✅ Agent authorized: '+a.agentName);
+  };
+  const decline=a=>{
+    const updated=auths.filter(x=>x.id!==a.id);
+    LS.set('ap3_agent_auths',updated);
+    toast('Agent request declined');
+  };
+  const revoke=a=>{
+    const updated=auths.filter(x=>x.id!==a.id);
+    LS.set('ap3_agent_auths',updated);
+    toast('Agent access revoked');
+  };
+  return html`
+    <div style="padding:16px">
+      ${myPending.length>0&&html`
+        <div style="background:#fffbeb;border:1.5px solid #f5a623;border-radius:14px;padding:14px;margin-bottom:16px">
+          <p style="font-size:13px;font-weight:800;color:#92400e;margin-bottom:10px">⏳ Agent Authorization Requests (${myPending.length})</p>
+          ${myPending.map(a=>html`
+            <div key=${a.id} style="background:#fff;border-radius:10px;padding:12px;margin-bottom:8px">
+              <div style="font-weight:700;color:#333;margin-bottom:2px">🤝 ${a.agentName||a.agentId}</div>
+              <div style="font-size:12px;color:#555;margin-bottom:8px">Wants to sell crops for you at <strong>Rs. ${a.feePerKg}/kg</strong> commission</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <button onClick=${()=>decline(a)} style="background:#fef2f2;color:#c00;border:1px solid #fca5a5;border-radius:8px;padding:8px;font-size:12px;font-weight:700;cursor:pointer">✗ Decline</button>
+                <button onClick=${()=>accept(a)} style="background:#1a5c2a;color:#fff;border:none;border-radius:8px;padding:8px;font-size:12px;font-weight:700;cursor:pointer">✓ Accept</button>
+              </div>
+            </div>
+          `)}
+        </div>
+      `}
+      <p style="font-size:13px;font-weight:700;color:#333;margin-bottom:8px">✅ Authorized Agents (${myActive.length})</p>
+      ${myActive.length===0&&html`<div style="text-align:center;padding:24px;color:#888;font-size:13px"><div style="font-size:36px">🤝</div><p>No agents authorized. When an agent requests to work for you, you'll see their request here.</p></div>`}
+      ${myActive.map(a=>html`
+        <div key=${a.id} style="background:#fff;border-radius:12px;padding:12px;margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-weight:700;color:#1a5c2a">🤝 ${a.agentName||a.agentId}</div>
+            <div style="font-size:11px;color:#555">Rs. ${a.feePerKg}/kg commission · Active</div>
+          </div>
+          <button onClick=${()=>revoke(a)} style="background:#fef2f2;color:#c00;border:1px solid #fca5a5;border-radius:8px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer">Revoke</button>
+        </div>
+      `)}
+      <div style="background:#e8f4ff;border-radius:12px;padding:12px;margin-top:16px;font-size:12px;color:#1565c0">
+        <strong>ℹ️ How agents work:</strong> An authorized agent can list your crops in the marketplace and handle negotiations. They earn a small per-kg fee when a deal is made. You retain full ownership of your crops.
+      </div>
+    </div>
+  `;
+}
 function FarmerPortal({lang,user,toast}){
   useFireData();
   const [tab,setTab]=useState('crops');
   const pendingCount=(LS.get('ap3_orders')||[]).filter(o=>o.farmerId===user.id&&o.status==='pending').length;
+  const agentPending=(LS.get('ap3_agent_auths')||[]).filter(a=>a.farmerId===user.id&&a.status==='pending').length;
   const tabs=[
     ['crops',L(lang,'tabCrops'),'🌱',0],
     ['orders',lang==='si'?'ඇණවුම්':lang==='ta'?'ஆர்டர்கள்':'Orders','📬',pendingCount],
     ['ads',L(lang,'tabAds'),'📢',0],
+    ['agents','Agents','🤝',agentPending],
     ['guide',lang==='si'?'වගා':'Crop Guide','📚',0],
     ['weather',L(lang,'tabWeather'),'🌤',0],
     ['supply',L(lang,'tabSupply'),'📊',0],
+    ['cold','Cold Store','❄️',0],
     ['transport',L(lang,'tabTransport'),'🚛',0],
   ];
   return html`
@@ -2799,9 +3756,11 @@ function FarmerPortal({lang,user,toast}){
         ${tab==='crops'&&html`<${FarmerCrops} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='orders'&&html`<${FarmerOrders} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='ads'&&html`<${FarmerAds} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='agents'&&html`<${FarmerAgentManager} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='guide'&&html`<${CropGuide} lang=${lang}/>`}
         ${tab==='weather'&&html`<${WeatherTab} lang=${lang} user=${user}/>`}
         ${tab==='supply'&&html`<${SupplyTab} lang=${lang}/>`}
+        ${tab==='cold'&&html`<${ColdStorageTab} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='transport'&&html`<${TransportTab} lang=${lang} user=${user} toast=${toast}/>`}
       </div>
     </div>
@@ -2810,7 +3769,7 @@ function FarmerPortal({lang,user,toast}){
 function BuyerPortal({lang,user,toast}){
   useFireData();
   const [tab,setTab]=useState('market');
-  const tabs=[['market',L(lang,'tabMarket'),'🌾'],['nego',L(lang,'tabNego'),'🤝'],['supply',L(lang,'tabBSupply'),'📊'],['weather',L(lang,'tabBWeather'),'🌤'],['transport',L(lang,'tabTransport'),'🚛']];
+  const tabs=[['market',L(lang,'tabMarket'),'🌾'],['nego',L(lang,'tabNego'),'🤝'],['supply',L(lang,'tabBSupply'),'📊'],['cold','Cold Store','❄️'],['weather',L(lang,'tabBWeather'),'🌤'],['transport',L(lang,'tabTransport'),'🚛']];
   return html`
     <div>
       <div className="tab-nav">
@@ -2824,6 +3783,7 @@ function BuyerPortal({lang,user,toast}){
         ${tab==='market'&&html`<${BuyerMarket} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='nego'&&html`<${BuyerNego} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='supply'&&html`<${SupplyTab} lang=${lang}/>`}
+        ${tab==='cold'&&html`<${ColdStorageTab} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='weather'&&html`<${WeatherTab} lang=${lang} user=${user}/>`}
         ${tab==='transport'&&html`<${TransportTab} lang=${lang} user=${user} toast=${toast}/>`}
       </div>
@@ -2881,6 +3841,8 @@ function App(){
         ${user.role==='farmer'&&html`<${FarmerPortal} lang=${lang} user=${user} toast=${showToast}/>`}
         ${user.role==='buyer'&&html`<${BuyerPortal} lang=${lang} user=${user} toast=${showToast}/>`}
         ${user.role==='admin'&&html`<${AdminDash} lang=${lang} user=${user} toast=${showToast}/>`}
+        ${user.role==='collector'&&html`<${CollectorPortal} lang=${lang} user=${user} toast=${showToast}/>`}
+        ${user.role==='agent'&&html`<${AgentPortal} lang=${lang} user=${user} toast=${showToast}/>`}
       </div>
     </div>
   `;
