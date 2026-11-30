@@ -654,7 +654,7 @@ async function _loadCache(){
     }catch(e){console.warn('Firebase load failed, using localStorage:',e);}
   }
   /* Fallback: seed entire cache from localStorage */
-  ['ap3_v','ap3_users','ap3_prices','ap3_ads','ap3_orders','ap3_alerts','ap3_deals','ap3_ratings','ap3_pools','ap3_transport_requests','ap3_lang','ap3_user'].forEach(k=>{
+  ['ap3_v','ap3_users','ap3_prices','ap3_comm_table','ap3_ads','ap3_orders','ap3_alerts','ap3_deals','ap3_ratings','ap3_pools','ap3_transport_requests','ap3_lang','ap3_user'].forEach(k=>{
     try{const v=localStorage.getItem(k);if(v)_cache[k]=JSON.parse(v);}catch{}
   });
 }
@@ -673,6 +673,24 @@ const LS={
     }
   }
 };
+/* ═══ DDEC Commission Table — editable by admin ═══
+   Real Dambulla Dedicated Economic Centre sliding-scale commission (Rs per kg)
+   Rows: {upTo: max price inclusive, comm: commission Rs/kg}
+   Stored in Firebase as 'ap3_comm_table' so admin can update live.           */
+const DEFAULT_COMM_TABLE=[
+  {upTo:9,   comm:0.50},  // ≤ Rs 9/kg  → 50 cents
+  {upTo:29,  comm:1.00},  // Rs 10–29   → Rs 1
+  {upTo:59,  comm:2.00},  // Rs 30–59   → Rs 2
+  {upTo:79,  comm:4.00},  // Rs 60–79   → Rs 4
+  {upTo:9999,comm:5.00},  // Rs 80+     → Rs 5
+];
+function getCommTable(){return LS.get('ap3_comm_table')||DEFAULT_COMM_TABLE;}
+function calcCommPerKg(pricePerKg){
+  const t=getCommTable();
+  return (t.find(r=>pricePerKg<=r.upTo)||t[t.length-1]).comm;
+}
+function calcComm(pricePerKg,qty){return calcCommPerKg(pricePerKg)*(qty||1);}
+
 /* useFireData — subscribe a component to real-time cache updates */
 function useFireData(){
   const [,setTick]=useState(0);
@@ -696,9 +714,9 @@ function _startRealtimeSync(){
 }
 function getTrustScore(id){const r=(LS.get('ap3_ratings')||[]).filter(x=>x.ratedId===id);if(!r.length)return null;return{score:Math.round(r.reduce((s,x)=>s+x.stars,0)/r.length*10)/10,count:r.length};}
 const L=(lang,key)=>({
-  en:{logout:'Logout',demo:'Demo accounts',tabCrops:'My Crops',tabAds:'My Ads',tabGuide:'Crop Guide',tabWeather:'Weather',tabSupply:'Supply',tabMarket:'Marketplace',tabNego:'My Deals',tabBSupply:'Supply Data',tabBWeather:'Weather',tabTransport:'Transport',addCrop:'Add Crop',postAd:'Post Ad',gradeLabel:'Quality Grade',packLabel:'Packaging',photoLabel:'Harvest Photo (optional)',commLabel:'EC Commission (10%)',netPay:'Net to Farmer',payTerms:'Payment Terms',spotCash:'💵 Spot Cash on Pickup',bankTransfer:'🏦 Instant Bank Transfer',creditDays:'📆 7-Day Credit',confirmDeal:'🔒 Lock Price & Confirm Deal',dealSlip:'Digital Deal Slip',printSlip:'Print',dealConfirmed:'✓ Deal Confirmed',breakEven:'Break-Even',costAnalysis:'Production Cost Analysis',transportTitle:'Transport Directory',addPool:'Post Lorry Load',noPool:'No shared lorry loads yet.',lorryDir:'Verified Transport Providers',poolPosted:'Posted!',joinPool:'Join',ratePartner:'Rate Partner',submitRating:'Submit Rating',ratingDone:'Rating submitted!',noCrops:'No crops added. Click Add Crop to start.',noAds:'No ads posted.',cropAdded:'Crop added!',lossUpdated:'Loss updated',adPosted:'Ad posted!',orderPlaced:'Order placed!',alertSent:'Alert sent!',pricesSaved:'Prices updated!',messageSent:'Sent',section_grow:'Growing Conditions',section_fert:'Fertilizer',section_pest:'Pest & Disease',section_harvest:'Harvest',lowRisk:'Low Risk',modRisk:'Moderate Risk',highRisk:'High Risk',selectDist:'Select District',forecast7:'7-Day Forecast',updateLoss:'Update Loss',cropLossPct:'% crop damaged',gradeA:'Grade A — Export / Supermarket',gradeB:'Grade B — Standard Wholesale',gradeC:'Grade C — Mixed / Smaller Sizes',cratesPack:'🟢 Plastic Crates — Zero Wastage',sacksPack:'📦 Gunny / Polysacks — 5% deduction',estProfit:'Est. Profit',estLoss:'Below Break-Even',poolFrom:'From District',poolTo:'To Economic Center',poolDate:'Transport Date',poolCapacity:'Available (kg)',poolRate:'Rate (Rs/kg)',yourRating:'Your Rating',trustScore:'Trust Score',updatePrices:'Update Prices',broadcast:'Broadcast Alert',manageUsers:'Users',analytics:'Analytics',marketplace:'Harvest Marketplace',activeNego:'Active Negotiations'},
-  si:{logout:'ඉවත් වන්න',demo:'ආදර්ශ ගිණුම්',tabCrops:'මගේ වගා',tabAds:'දැන්වීම්',tabGuide:'වගා මාර්ගෝ.',tabWeather:'කාලගුණය',tabSupply:'සැපයුම',tabMarket:'වෙළඳ ලෑලිය',tabNego:'ගනුදෙනු',tabBSupply:'සැපයුම',tabBWeather:'කාලගුණය',tabTransport:'ප්‍රවාහන',addCrop:'වගා',postAd:'දැන්වීම',gradeLabel:'ශ්‍රේණිය',packLabel:'ඇසුරුම',photoLabel:'ඡායාරූප',commLabel:'කොමිසම් 10%',netPay:'ශුද්ධ මුදල',payTerms:'ගෙවීම් ක.',spotCash:'💵 අතට',bankTransfer:'🏦 බැංකු',creditDays:'📆 දින 7',confirmDeal:'🔒 ගනුදෙනුව ස්ථිර',dealSlip:'ගනු-දෙනු රිසිට',printSlip:'මුද්‍රණය',dealConfirmed:'✓ ස්ථිර විය',breakEven:'අවම මිල',costAnalysis:'නිෂ්පාදන වියදම',transportTitle:'ප්‍රවාහන සේවා',addPool:'ලොරි ශ්‍රී',noPool:'ලොරි ශ්‍රී නෑ.',lorryDir:'ප්‍රවාහන නාමාවලිය',poolPosted:'ලිව්වා!',joinPool:'ශ්‍රී',ratePartner:'ශ්‍රේණිගත',submitRating:'ඉදිරිපත්',ratingDone:'ශ්‍රේණිය ලිව්වා!',noCrops:'වගා නෑ. + ස්පර්ශ කරන්න.',noAds:'දැන්වීම් නෑ.',cropAdded:'වගාව!',lossUpdated:'හානි යාවත්',adPosted:'දැන්වීම!',orderPlaced:'ඇණවුම!',alertSent:'ප්‍රකාශය!',pricesSaved:'මිල!',messageSent:'යැව්වා',section_grow:'වගා',section_fert:'පොහොර',section_pest:'කෘමි',section_harvest:'අස්වනු',lowRisk:'අඩු',modRisk:'මධ්‍යම',highRisk:'ඉහළ',selectDist:'දිස්ත්‍රික්කය',forecast7:'දින 7',updateLoss:'හානි',cropLossPct:'% හානිය',gradeA:'A — අපනයන/සුපිරිසැල',gradeB:'B — සාමාන්‍ය',gradeC:'C — කුඩා/මිශ්‍ර',cratesPack:'🟢 ප්ලාස්ටික් කූඩ',sacksPack:'📦 ගෝනි',estProfit:'ලාභය',estLoss:'අලාභ',poolFrom:'ගොවිතැන',poolTo:'ගමනාන්ත',poolDate:'දිනය',poolCapacity:'ප්‍රමාණය',poolRate:'Rs/kg',yourRating:'ශ්‍රේණිය',trustScore:'විශ්වාස',updatePrices:'මිල යාව.',broadcast:'ජාතික ප්‍රකාශය',manageUsers:'පරිශීලකයන්',analytics:'විශ්ලේෂණය',marketplace:'අස්වනු වෙළඳ ලෑලිය',activeNego:'ගනුදෙනු'},
-  ta:{logout:'வெளியேறு',demo:'டெமோ கணக்குகள்',tabCrops:'என் பயிர்கள்',tabAds:'விளம்பரங்கள்',tabGuide:'வழிகாட்டி',tabWeather:'வானிலை',tabSupply:'விநியோகம்',tabMarket:'சந்தை',tabNego:'ஒப்பந்தங்கள்',tabBSupply:'விநியோகம்',tabBWeather:'வானிலை',tabTransport:'போக்குவரத்து',addCrop:'பயிர் சேர்',postAd:'விளம்பரம்',gradeLabel:'தரம்',packLabel:'பேக்கேஜிங்',photoLabel:'புகைப்படம்',commLabel:'கமிஷன் 10%',netPay:'நிகர பணம்',payTerms:'கட்டண நிபந்தனைகள்',spotCash:'💵 உடனடி',bankTransfer:'🏦 வங்கி',creditDays:'📆 7 நாள்',confirmDeal:'🔒 ஒப்பந்தம்',dealSlip:'ரசீது',printSlip:'அச்சிடு',dealConfirmed:'✓ உறுதி',breakEven:'சமநிலை விலை',costAnalysis:'செலவு கணிப்பு',transportTitle:'போக்குவரத்து',addPool:'லாரி பதிவு',noPool:'லாரி இல்லை.',lorryDir:'போக்குவரத்து',poolPosted:'பதிவு!',joinPool:'சேர்',ratePartner:'மதிப்பீடு',submitRating:'சமர்ப்பி',ratingDone:'மதிப்பீடு!',noCrops:'பயிர்கள் இல்லை.',noAds:'விளம்பரங்கள் இல்லை.',cropAdded:'சேர்க்கப்பட்டது!',lossUpdated:'புதுப்பிக்கப்பட்டது',adPosted:'பதிவிடப்பட்டது!',orderPlaced:'வழங்கப்பட்டது!',alertSent:'அனுப்பப்பட்டது!',pricesSaved:'புதுப்பிக்கப்பட்டன!',messageSent:'அனுப்பப்பட்டது',section_grow:'வளர்ச்சி',section_fert:'உரம்',section_pest:'பூச்சி',section_harvest:'அறுவடை',lowRisk:'குறைவு',modRisk:'மிதம்',highRisk:'அதிகம்',selectDist:'மாவட்டம்',forecast7:'7 நாட்கள்',updateLoss:'புதுப்பி',cropLossPct:'% சேதம்',gradeA:'A — ஏற்றுமதி',gradeB:'B — மொத்த',gradeC:'C — கலப்பு',cratesPack:'🟢 கூடை',sacksPack:'📦 கோணி',estProfit:'லாபம்',estLoss:'நஷ்டம்',poolFrom:'மாவட்டம்',poolTo:'மையம்',poolDate:'தேதி',poolCapacity:'கொள்ளளவு',poolRate:'Rs/kg',yourRating:'மதிப்பீடு',trustScore:'நம்பகம்',updatePrices:'விலை புதுப்பி',broadcast:'தேசிய அறிவிப்பு',manageUsers:'பயனர்கள்',analytics:'பகுப்பாய்வு',marketplace:'சந்தை',activeNego:'ஒப்பந்தங்கள்'},
+  en:{logout:'Logout',demo:'Demo accounts',tabCrops:'My Crops',tabAds:'My Ads',tabGuide:'Crop Guide',tabWeather:'Weather',tabSupply:'Supply',tabMarket:'Marketplace',tabNego:'My Deals',tabBSupply:'Supply Data',tabBWeather:'Weather',tabTransport:'Transport',addCrop:'Add Crop',postAd:'Post Ad',gradeLabel:'Quality Grade',packLabel:'Packaging',photoLabel:'Harvest Photo (optional)',commLabel:'EC Commission (DDEC Rate)',netPay:'Net to Farmer',payTerms:'Payment Terms',spotCash:'💵 Spot Cash on Pickup',bankTransfer:'🏦 Instant Bank Transfer',creditDays:'📆 7-Day Credit',confirmDeal:'🔒 Lock Price & Confirm Deal',dealSlip:'Digital Deal Slip',printSlip:'Print',dealConfirmed:'✓ Deal Confirmed',breakEven:'Break-Even',costAnalysis:'Production Cost Analysis',transportTitle:'Transport Directory',addPool:'Post Lorry Load',noPool:'No shared lorry loads yet.',lorryDir:'Verified Transport Providers',poolPosted:'Posted!',joinPool:'Join',ratePartner:'Rate Partner',submitRating:'Submit Rating',ratingDone:'Rating submitted!',noCrops:'No crops added. Click Add Crop to start.',noAds:'No ads posted.',cropAdded:'Crop added!',lossUpdated:'Loss updated',adPosted:'Ad posted!',orderPlaced:'Order placed!',alertSent:'Alert sent!',pricesSaved:'Prices updated!',messageSent:'Sent',section_grow:'Growing Conditions',section_fert:'Fertilizer',section_pest:'Pest & Disease',section_harvest:'Harvest',lowRisk:'Low Risk',modRisk:'Moderate Risk',highRisk:'High Risk',selectDist:'Select District',forecast7:'7-Day Forecast',updateLoss:'Update Loss',cropLossPct:'% crop damaged',gradeA:'Grade A — Export / Supermarket',gradeB:'Grade B — Standard Wholesale',gradeC:'Grade C — Mixed / Smaller Sizes',cratesPack:'🟢 Plastic Crates — Zero Wastage',sacksPack:'📦 Gunny / Polysacks — 5% deduction',estProfit:'Est. Profit',estLoss:'Below Break-Even',poolFrom:'From District',poolTo:'To Economic Center',poolDate:'Transport Date',poolCapacity:'Available (kg)',poolRate:'Rate (Rs/kg)',yourRating:'Your Rating',trustScore:'Trust Score',updatePrices:'Update Prices',broadcast:'Broadcast Alert',manageUsers:'Users',analytics:'Analytics',marketplace:'Harvest Marketplace',activeNego:'Active Negotiations'},
+  si:{logout:'ඉවත් වන්න',demo:'ආදර්ශ ගිණුම්',tabCrops:'මගේ වගා',tabAds:'දැන්වීම්',tabGuide:'වගා මාර්ගෝ.',tabWeather:'කාලගුණය',tabSupply:'සැපයුම',tabMarket:'වෙළඳ ලෑලිය',tabNego:'ගනුදෙනු',tabBSupply:'සැපයුම',tabBWeather:'කාලගුණය',tabTransport:'ප්‍රවාහන',addCrop:'වගා',postAd:'දැන්වීම',gradeLabel:'ශ්‍රේණිය',packLabel:'ඇසුරුම',photoLabel:'ඡායාරූප',commLabel:'DDEC කොමිසම්',netPay:'ශුද්ධ මුදල',payTerms:'ගෙවීම් ක.',spotCash:'💵 අතට',bankTransfer:'🏦 බැංකු',creditDays:'📆 දින 7',confirmDeal:'🔒 ගනුදෙනුව ස්ථිර',dealSlip:'ගනු-දෙනු රිසිට',printSlip:'මුද්‍රණය',dealConfirmed:'✓ ස්ථිර විය',breakEven:'අවම මිල',costAnalysis:'නිෂ්පාදන වියදම',transportTitle:'ප්‍රවාහන සේවා',addPool:'ලොරි ශ්‍රී',noPool:'ලොරි ශ්‍රී නෑ.',lorryDir:'ප්‍රවාහන නාමාවලිය',poolPosted:'ලිව්වා!',joinPool:'ශ්‍රී',ratePartner:'ශ්‍රේණිගත',submitRating:'ඉදිරිපත්',ratingDone:'ශ්‍රේණිය ලිව්වා!',noCrops:'වගා නෑ. + ස්පර්ශ කරන්න.',noAds:'දැන්වීම් නෑ.',cropAdded:'වගාව!',lossUpdated:'හානි යාවත්',adPosted:'දැන්වීම!',orderPlaced:'ඇණවුම!',alertSent:'ප්‍රකාශය!',pricesSaved:'මිල!',messageSent:'යැව්වා',section_grow:'වගා',section_fert:'පොහොර',section_pest:'කෘමි',section_harvest:'අස්වනු',lowRisk:'අඩු',modRisk:'මධ්‍යම',highRisk:'ඉහළ',selectDist:'දිස්ත්‍රික්කය',forecast7:'දින 7',updateLoss:'හානි',cropLossPct:'% හානිය',gradeA:'A — අපනයන/සුපිරිසැල',gradeB:'B — සාමාන්‍ය',gradeC:'C — කුඩා/මිශ්‍ර',cratesPack:'🟢 ප්ලාස්ටික් කූඩ',sacksPack:'📦 ගෝනි',estProfit:'ලාභය',estLoss:'අලාභ',poolFrom:'ගොවිතැන',poolTo:'ගමනාන්ත',poolDate:'දිනය',poolCapacity:'ප්‍රමාණය',poolRate:'Rs/kg',yourRating:'ශ්‍රේණිය',trustScore:'විශ්වාස',updatePrices:'මිල යාව.',broadcast:'ජාතික ප්‍රකාශය',manageUsers:'පරිශීලකයන්',analytics:'විශ්ලේෂණය',marketplace:'අස්වනු වෙළඳ ලෑලිය',activeNego:'ගනුදෙනු'},
+  ta:{logout:'வெளியேறு',demo:'டெமோ கணக்குகள்',tabCrops:'என் பயிர்கள்',tabAds:'விளம்பரங்கள்',tabGuide:'வழிகாட்டி',tabWeather:'வானிலை',tabSupply:'விநியோகம்',tabMarket:'சந்தை',tabNego:'ஒப்பந்தங்கள்',tabBSupply:'விநியோகம்',tabBWeather:'வானிலை',tabTransport:'போக்குவரத்து',addCrop:'பயிர் சேர்',postAd:'விளம்பரம்',gradeLabel:'தரம்',packLabel:'பேக்கேஜிங்',photoLabel:'புகைப்படம்',commLabel:'DDEC கமிஷன்',netPay:'நிகர பணம்',payTerms:'கட்டண நிபந்தனைகள்',spotCash:'💵 உடனடி',bankTransfer:'🏦 வங்கி',creditDays:'📆 7 நாள்',confirmDeal:'🔒 ஒப்பந்தம்',dealSlip:'ரசீது',printSlip:'அச்சிடு',dealConfirmed:'✓ உறுதி',breakEven:'சமநிலை விலை',costAnalysis:'செலவு கணிப்பு',transportTitle:'போக்குவரத்து',addPool:'லாரி பதிவு',noPool:'லாரி இல்லை.',lorryDir:'போக்குவரத்து',poolPosted:'பதிவு!',joinPool:'சேர்',ratePartner:'மதிப்பீடு',submitRating:'சமர்ப்பி',ratingDone:'மதிப்பீடு!',noCrops:'பயிர்கள் இல்லை.',noAds:'விளம்பரங்கள் இல்லை.',cropAdded:'சேர்க்கப்பட்டது!',lossUpdated:'புதுப்பிக்கப்பட்டது',adPosted:'பதிவிடப்பட்டது!',orderPlaced:'வழங்கப்பட்டது!',alertSent:'அனுப்பப்பட்டது!',pricesSaved:'புதுப்பிக்கப்பட்டன!',messageSent:'அனுப்பப்பட்டது',section_grow:'வளர்ச்சி',section_fert:'உரம்',section_pest:'பூச்சி',section_harvest:'அறுவடை',lowRisk:'குறைவு',modRisk:'மிதம்',highRisk:'அதிகம்',selectDist:'மாவட்டம்',forecast7:'7 நாட்கள்',updateLoss:'புதுப்பி',cropLossPct:'% சேதம்',gradeA:'A — ஏற்றுமதி',gradeB:'B — மொத்த',gradeC:'C — கலப்பு',cratesPack:'🟢 கூடை',sacksPack:'📦 கோணி',estProfit:'லாபம்',estLoss:'நஷ்டம்',poolFrom:'மாவட்டம்',poolTo:'மையம்',poolDate:'தேதி',poolCapacity:'கொள்ளளவு',poolRate:'Rs/kg',yourRating:'மதிப்பீடு',trustScore:'நம்பகம்',updatePrices:'விலை புதுப்பி',broadcast:'தேசிய அறிவிப்பு',manageUsers:'பயனர்கள்',analytics:'பகுப்பாய்வு',marketplace:'சந்தை',activeNego:'ஒப்பந்தங்கள்'},
 })[lang]?.[key]||(({en:{[key]:key}})).en[key]||key;
 
 function initStorage(){
@@ -948,13 +966,15 @@ function AuthScreen({lang,onLogin}){
 /* ═══════════════════════════════════════════════════
    GLOBAL NAVIGATION (DDEC-style header)
 ═══════════════════════════════════════════════════ */
-function GlobalNav({lang,setLang,user,onLogout}){
+function GlobalNav({lang,setLang,user,onLogout,toast}){
   const [showL,setShowL]=useState(false);
+  const [showPwd,setShowPwd]=useState(false);
   const ts=getTrustScore(user.id);
   const roleIcon=user.role==='farmer'?'🌱':user.role==='buyer'?'🛒':'🛡';
   const roleSub=user.role==='farmer'?'Farmer Portal':user.role==='buyer'?(user.buyerType==='center'?'Economic Center Buyer':'External Buyer'):'Administrator';
   return html`
     <div className="app-header">
+      ${showPwd&&html`<${ChangePasswordModal} user=${user} lang=${lang} onClose=${()=>setShowPwd(false)} toast=${toast||((m)=>alert(m))}/>`}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:12px 20px 0">
         <div style="display:flex;align-items:center;gap:12px">
           <div className="logo-icon">🌾</div>
@@ -979,6 +999,7 @@ function GlobalNav({lang,setLang,user,onLogout}){
               </div>
             `}
           </div>
+          <button title="Change password" onClick=${()=>setShowPwd(true)} style="background:rgba(255,255,255,.18);border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center">🔑</button>
           <button className="logout-btn" onClick=${onLogout}>⏻</button>
         </div>
       </div>
@@ -1008,7 +1029,7 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
   const send=()=>{
     if(!input.trim())return;
     const m={id:Date.now(),from:currentUser.name,fromId:currentUser.id,text:input.trim(),time:new Date().toLocaleTimeString('en-LK',{hour:'2-digit',minute:'2-digit'})};
-    const updated=[...msgs,m];LS.set(`ap3_chat_${adId}`,updated);setMsgs(updated);setInput('');
+    const updated=[...msgs,m].slice(-100);LS.set(`ap3_chat_${adId}`,updated);setMsgs(updated);setInput('');
   };
   const confirmDeal=()=>{
     if(!dealForm.lockedPrice||!dealForm.qty||!dealForm.pickupDate)return;
@@ -1017,7 +1038,7 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
     const deal={id:dealId,adId,farmerId:ad.farmerId,farmerName:ad.farmerName||farmerData.name||'Farmer',farmerDistrict:ad.farmerDistrict||farmerData.district||'',buyerId:currentUser.id,buyerName:currentUser.name,buyerBiz:currentUser.biz||'',buyerType:currentUser.buyerType||'external',crop:ad.crop,grade:ad.grade||'B',packaging:ad.packaging||'sacks',lockedPrice:parseInt(dealForm.lockedPrice),qty:parseInt(dealForm.qty),paymentMethod:dealForm.paymentMethod,pickupDate:dealForm.pickupDate,location:dealForm.location,confirmedAt:Date.now(),status:'confirmed'};
     LS.set('ap3_deals',[...(LS.get('ap3_deals')||[]),deal]);
     const sysMsg={id:Date.now(),from:'🔒 DEAL CONFIRMED',fromId:'system',text:`Deal #${dealId} · ${deal.qty}kg @ Rs ${deal.lockedPrice}/kg · ${dealForm.pickupDate}`,time:new Date().toLocaleTimeString('en-LK',{hour:'2-digit',minute:'2-digit'})};
-    const updated=[...msgs,sysMsg];LS.set(`ap3_chat_${adId}`,updated);setMsgs(updated);
+    const updated=[...msgs,sysMsg].slice(-100);LS.set(`ap3_chat_${adId}`,updated);setMsgs(updated);
     setDealMode(false);setDealSlip(deal);if(toast)toast(L(lang,'dealConfirmed'));
   };
   const df=k=>e=>setDealForm(p=>({...p,[k]:e.target.value}));
@@ -1091,11 +1112,50 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
   `;
 }
 
+/* ═══ Change Password Modal ═══ */
+function ChangePasswordModal({user,lang,onClose,toast}){
+  const [form,setForm]=useState({current:'',next:'',confirm:''});
+  const [vis,setVis]=useState({current:false,next:false});
+  const save=()=>{
+    if(!form.current||!form.next||!form.confirm){toast('All fields required');return;}
+    const users=LS.get('ap3_users')||[];
+    const me=users.find(u=>u.id===user.id);
+    if(!me){toast('User not found');return;}
+    if(me.password!==form.current){toast('Current password is wrong');return;}
+    if(form.next.length<6){toast('New password must be at least 6 characters');return;}
+    if(form.next!==form.confirm){toast('Passwords do not match');return;}
+    LS.set('ap3_users',users.map(u=>u.id===user.id?{...u,password:form.next}:u));
+    toast('Password changed successfully!');onClose();
+  };
+  const inp=(k)=>html`
+    <div style="position:relative">
+      <input type=${vis[k]?'text':'password'} className="form-inp" placeholder=${k==='current'?'Current password':k==='next'?'New password (min 6 chars)':'Confirm new password'}
+        value=${form[k]} onChange=${e=>setForm(p=>({...p,[k]:e.target.value}))}/>
+      ${(k==='current'||k==='next')&&html`<button type="button" onClick=${()=>setVis(v=>({...v,[k]:!v[k]}))}
+        style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:14px;color:#666">${vis[k]?'🙈':'👁'}</button>`}
+    </div>`;
+  return html`
+    <div className="modal-overlay" style="align-items:center;z-index:70">
+      <div className="modal-box" style="max-width:360px;border-radius:16px;padding:0">
+        <div style="background:#1a5c2a;color:#fff;padding:16px 20px;border-radius:16px 16px 0 0;display:flex;justify-content:space-between;align-items:center">
+          <p style="font-weight:800;font-size:15px">🔑 Change Password</p>
+          <button onClick=${onClose} style="background:rgba(255,255,255,.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;font-size:14px;cursor:pointer">✕</button>
+        </div>
+        <div style="padding:20px;display:flex;flex-direction:column;gap:10px">
+          ${inp('current')}${inp('next')}${inp('confirm')}
+          <button onClick=${save} className="btn-view" style="width:100%;padding:12px;margin-top:4px">Save New Password ›</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 /* ═══ Deal Slip Modal ═══ */
 function DealSlipModal({deal,currentUser,lang,onClose,onRate}){
   const cr=CROPS[deal.crop];
-  const commission=deal.buyerType==='center'?Math.round(deal.lockedPrice*.10):0;
-  const netPerKg=deal.lockedPrice-commission;
+  const commPerKg=deal.buyerType==='center'?calcCommPerKg(deal.lockedPrice):0;
+  const commission=commPerKg;
+  const netPerKg=deal.lockedPrice-commPerKg;
   const farmerTS=getTrustScore(deal.farmerId);
   const buyerTS=getTrustScore(deal.buyerId);
   const payLabels={spot_cash:'💵 Spot Cash',bank_transfer:'🏦 Bank Transfer',credit_7day:'📆 7-Day Credit'};
@@ -1133,7 +1193,7 @@ function DealSlipModal({deal,currentUser,lang,onClose,onRate}){
                 </span>
               </div>
             </div>
-            ${[[L(lang,'qty'),(deal.qty.toLocaleString()+' kg')],['Gross Price',('Rs '+deal.lockedPrice+'/kg')],commission>0&&['Commission (10%)',('– Rs '+commission+'/kg')],[L(lang,'netPay'),('Rs '+netPerKg+'/kg')],['Total Payout',('Rs '+(netPerKg*deal.qty).toLocaleString())],[L(lang,'payTerms'),payLabels[deal.paymentMethod]||deal.paymentMethod],['Pickup Date',deal.pickupDate]].filter(Boolean).map(([label,val],i)=>html`
+            ${[[L(lang,'qty'),(deal.qty.toLocaleString()+' kg')],['Gross Price',('Rs '+deal.lockedPrice+'/kg')],commission>0&&[L(lang,'commLabel'),('– Rs '+commission+'/kg')],[L(lang,'netPay'),('Rs '+netPerKg+'/kg')],['Total Payout',('Rs '+(netPerKg*deal.qty).toLocaleString())],[L(lang,'payTerms'),payLabels[deal.paymentMethod]||deal.paymentMethod],['Pickup Date',deal.pickupDate]].filter(Boolean).map(([label,val],i)=>html`
               <div key=${i} className="slip-row" style=${i===4?'border-top:2px solid #eee;padding-top:10px;':''}>
                 <span className="label">${label}</span>
                 <span className="val" style=${i===4?'font-size:17px;color:#1a5c2a':''}>${val}</span>
@@ -1341,7 +1401,26 @@ function FarmerAds({lang,user,toast}){
   const [form,setForm]=useState({crop:'carrot',qty:'',askPrice:'',harvestDate:'',note:'',grade:'B',packaging:'sacks',photoData:null,targetCenter:'dambulla'});
   const [showForm,setShowForm]=useState(false);
   const [chat,setChat]=useState(null);
-  const handlePhoto=e=>{const file=e.target.files[0];if(!file)return;if(file.size>800000){toast('Photo too large (max 800KB)');return;}const reader=new FileReader();reader.onload=ev=>setForm(p=>({...p,photoData:ev.target.result}));reader.readAsDataURL(file);};
+  const handlePhoto=e=>{
+    const file=e.target.files[0];if(!file)return;
+    if(!file.type.startsWith('image/')){toast('Please select an image file');return;}
+    const reader=new FileReader();
+    reader.onload=ev=>{
+      const img=new Image();
+      img.onload=()=>{
+        const MAX=400;
+        let w=img.width,h=img.height;
+        if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX;}else{w=Math.round(w*MAX/h);h=MAX;}}
+        const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+        canvas.getContext('2d').drawImage(img,0,0,w,h);
+        const compressed=canvas.toDataURL('image/jpeg',0.6);
+        setForm(p=>({...p,photoData:compressed}));
+        toast('Photo added ✓');
+      };
+      img.src=ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
   const postAd=()=>{
     if(!form.qty||!form.askPrice||!form.harvestDate)return;
     const ad={id:'ad'+Date.now(),farmerId:user.id,farmerName:user.name,farmerDistrict:user.district,farmerPhone:user.phone,crop:form.crop,qty:parseInt(form.qty),askPrice:parseInt(form.askPrice),harvestDate:form.harvestDate,note:form.note,grade:form.grade,packaging:form.packaging,photoData:form.photoData,targetCenter:form.targetCenter,posted:Date.now()};
@@ -1477,7 +1556,8 @@ function BuyerMarket({lang,user,toast}){
   const [ads,setAds]=useState(()=>isCenter?allAds.filter(a=>!a.targetCenter||a.targetCenter===user.center):allAds);
   const [chat,setChat]=useState(null);const [call,setCall]=useState(null);const [orderModal,setOrderModal]=useState(null);
   const [oForm,setOForm]=useState({qty:'',offerPrice:'',type:'pickup',note:'',paymentMethod:'spot_cash'});
-  const commission=isCenter?0.10:0;
+  const [filter,setFilter]=useState({crop:'',district:'',grade:'',minPrice:'',maxPrice:''});
+  const flt=k=>e=>setFilter(p=>({...p,[k]:e.target.value}));
   /* Refresh ads when needed */
   const refreshAds=()=>{
     const fresh=LS.get('ap3_ads')||[];
@@ -1490,7 +1570,7 @@ function BuyerMarket({lang,user,toast}){
     toast(L(lang,'orderPlaced'));setOrderModal(null);setOForm({qty:'',offerPrice:'',type:'pickup',note:'',paymentMethod:'spot_cash'});
   };
   const offerPrice=parseInt(oForm.offerPrice)||0;const offerQty=parseInt(oForm.qty)||0;
-  const commAmt=Math.round(offerPrice*commission);const netPerKg=offerPrice-commAmt;
+  const commAmt=isCenter?calcCommPerKg(offerPrice):0;const netPerKg=offerPrice-commAmt;
   return html`
     <div>
       ${chat&&html`<${ChatModal} ad=${chat} currentUser=${user} lang=${lang} onClose=${()=>setChat(null)} toast=${toast}/>`}
@@ -1513,7 +1593,7 @@ function BuyerMarket({lang,user,toast}){
               ${offerPrice>0&&offerQty>0&&html`
                 <div style="background:#f4f9f4;border:1.5px solid #c8e6c9;border-radius:10px;padding:14px">
                   <p style="font-size:11px;font-weight:800;color:#1a5c2a;text-transform:uppercase;margin-bottom:8px">💰 Price Breakdown</p>
-                  ${[[`Gross Price`,`Rs ${offerPrice}/kg`],isCenter&&[`EC Commission (10%)`,`– Rs ${commAmt}/kg`],[`Net to Farmer`,`Rs ${netPerKg}/kg`],[`Total Payout`,`Rs ${(netPerKg*offerQty).toLocaleString()}`]].filter(Boolean).map(([l,v],i)=>html`
+                  ${[[`Gross Price`,`Rs ${offerPrice}/kg`],isCenter&&[L(lang,'commLabel'),`– Rs ${commAmt}/kg`],[`Net to Farmer`,`Rs ${netPerKg}/kg`],[`Total Payout`,`Rs ${(netPerKg*offerQty).toLocaleString()}`]].filter(Boolean).map(([l,v],i)=>html`
                     <div key=${i} style=${'display:flex;justify-content:space-between;font-size:13px;padding:4px 0;'+(i===2?'border-top:1px solid #c8e6c9;padding-top:8px;margin-top:4px;font-weight:800;color:#1a5c2a':i===3?'font-size:16px;font-weight:900;color:#1a5c2a;border-top:2px solid #c8e6c9;padding-top:8px;margin-top:4px':'')}>
                       <span style="color:#666">${l}</span><span>${v}</span>
                     </div>
@@ -1549,7 +1629,7 @@ function BuyerMarket({lang,user,toast}){
       ${isCenter&&html`
         <div style="background:#e3f2fd;border-bottom:2px solid #90caf9;padding:8px 20px;font-size:12px;color:#1565c0;font-weight:600;display:flex;justify-content:space-between;align-items:center">
           <span>🏪 ${(CENTERS.find(c=>c.id===user.center)||{name:{en:user.center}}).name[lang]||user.center} · Showing ads for your center only</span>
-          <span style="font-weight:400">10% commission applied</span>
+          <span style="font-weight:400">DDEC sliding-scale commission applied</span>
         </div>
       `}
       ${!isCenter&&html`
@@ -1557,12 +1637,61 @@ function BuyerMarket({lang,user,toast}){
           🌐 ${lang==='si'?'සියලු ආර්ථික මධ්‍යස්ථාන සඳහා දැන්වීම් — EC ලේබල් කාඩ්පතෙහි බලන්න':lang==='ta'?'அனைத்து பொருளாதார மையங்களுக்கான விளம்பரங்கள் — EC லேபிள் அட்டையில் காண்க':'All economic centers shown — EC label on each listing'}
         </div>
       `}
+      <div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:7px 20px;font-size:11px;color:#78350f;display:flex;align-items:center;gap:6px">
+        <span>ℹ️</span><span>${lang==='si'?'මිල ගණන් දළ ඇස්තමේන්තු පමණි — පරිපාලක විසින් අතින් යාවත්කාලීන කෙරේ. නිල DDEC ශ්‍රේණිය අනුව වෙනස් විය හැකිය.':lang==='ta'?'விலைகள் குறிப்பு மட்டுமே — நிர்வாகி கைமுறையாக புதுப்பிக்கிறார். உத்தியோகபூர்வ DDEC விலைகள் மாறுபடலாம்.':'Prices are reference only — updated manually by admin. Actual DDEC market prices may vary.'}</span>
+      </div>
       <div className="page-wrap">
-        ${ads.length===0&&html`<div style="text-align:center;padding:48px;color:#999"><div style="font-size:48px;margin-bottom:12px">🌾</div><p>No harvest listings available</p></div>`}
+        <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;margin-bottom:14px">
+          <p style="font-size:11px;font-weight:800;color:#1a5c2a;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">🔍 Filter Listings</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div>
+              <label className="form-label">Crop</label>
+              <select className="form-select" value=${filter.crop} onChange=${flt('crop')}>
+                <option value="">All Crops</option>
+                ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+              </select>
+            </div>
+            <div>
+              <label className="form-label">Grade</label>
+              <select className="form-select" value=${filter.grade} onChange=${flt('grade')}>
+                <option value="">All Grades</option>
+                <option value="A">🏆 Grade A</option>
+                <option value="B">✓ Grade B</option>
+                <option value="C">📦 Grade C</option>
+              </select>
+            </div>
+            <div>
+              <label className="form-label">Min Price (Rs/kg)</label>
+              <input className="form-inp" type="number" placeholder="0" value=${filter.minPrice} onChange=${flt('minPrice')}/>
+            </div>
+            <div>
+              <label className="form-label">Max Price (Rs/kg)</label>
+              <input className="form-inp" type="number" placeholder="Any" value=${filter.maxPrice} onChange=${flt('maxPrice')}/>
+            </div>
+          </div>
+          <div style="margin-top:8px">
+            <label className="form-label">District</label>
+            <input className="form-inp" placeholder="e.g. Welimada" value=${filter.district} onChange=${flt('district')}/>
+          </div>
+          ${(filter.crop||filter.grade||filter.minPrice||filter.maxPrice||filter.district)&&html`
+            <button onClick=${()=>setFilter({crop:'',district:'',grade:'',minPrice:'',maxPrice:''})} className="btn-secondary" style="width:100%;margin-top:8px;padding:7px;font-size:12px">✕ Clear Filters</button>
+          `}
+        </div>
+        ${(()=>{
+          const filtered=ads.filter(ad=>{
+            if(filter.crop&&ad.crop!==filter.crop)return false;
+            if(filter.grade&&ad.grade!==filter.grade)return false;
+            if(filter.district&&!ad.farmerDistrict?.toLowerCase().includes(filter.district.toLowerCase()))return false;
+            if(filter.minPrice&&ad.askPrice<parseInt(filter.minPrice))return false;
+            if(filter.maxPrice&&ad.askPrice>parseInt(filter.maxPrice))return false;
+            return true;
+          });
+          return html`
+        ${filtered.length===0&&html`<div style="text-align:center;padding:48px;color:#999"><div style="font-size:48px;margin-bottom:12px">🌾</div><p>No listings match your filters</p></div>`}
         <div className="grid-3">
-          ${ads.map(ad=>{
+          ${filtered.map(ad=>{
             const c=CROPS[ad.crop];const farmerTS=getTrustScore(ad.farmerId);
-            const netPrice=Math.round(ad.askPrice*(1-commission));
+            const netPrice=isCenter?ad.askPrice-calcCommPerKg(ad.askPrice):ad.askPrice;
             return html`
               <div key=${ad.id} className="price-card fade">
                 <div className="card-img">
@@ -1601,6 +1730,8 @@ function BuyerMarket({lang,user,toast}){
             `;
           })}
         </div>
+          `;
+        })()}
       </div>
     </div>
   `;
@@ -1929,6 +2060,9 @@ function SupplyTab({lang}){
   return html`
     <div>
       <div className="section-head"><h2>📊 Supply & Price Forecast</h2></div>
+      <div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:7px 20px;font-size:11px;color:#78350f;display:flex;align-items:center;gap:6px">
+        <span>ℹ️</span><span>${lang==='si'?'මිල ගණන් දළ ඇස්තමේන්තු — පරිපාලක විසින් අතින් යාවත්කාලීන කෙරේ.':lang==='ta'?'விலைகள் குறிப்பு மட்டுமே — நிர்வாகி கைமுறையாக புதுப்பிக்கிறார்.':'Prices are reference only — updated manually by admin. Actual market prices may vary.'}</span>
+      </div>
       <div className="page-wrap">
         <div className="form-card">
           <div className="form-head">Select Crop</div>
@@ -2279,7 +2413,12 @@ function AdminDash({lang,user,toast}){
 
   const farmers=allUsers.filter(u=>u.role==='farmer');
   const buyers=allUsers.filter(u=>u.role==='buyer');
-  const tabs=[['prices','💰 Prices'],['analytics','📊 Analytics'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['users','👥 Users'],...(isPrimaryAdmin?[['addaccount','🛡 Add Account']]:[])];
+  /* ── Commission Settings ── */
+  const [commTable,setCommTable]=useState(()=>getCommTable());
+  const saveCommTable=()=>{LS.set('ap3_comm_table',commTable);toast('Commission rates saved!');};
+  const updComm=(i,field,val)=>{setCommTable(t=>t.map((r,idx)=>idx===i?{...r,[field]:parseFloat(val)||0}:r));};
+
+  const tabs=[['prices','💰 Prices'],['commission','📐 Commission'],['analytics','📊 Analytics'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['users','👥 Users'],...(isPrimaryAdmin?[['addaccount','🛡 Add Account']]:[])];
 
   return html`
     <div>
@@ -2324,6 +2463,35 @@ function AdminDash({lang,user,toast}){
                   `)}
                 </tbody>
               </table>
+            </div>
+          </div>
+        `}
+        ${tab==='commission'&&html`
+          <div>
+            <div className="form-card" style="margin-bottom:16px">
+              <div className="form-head">📐 DDEC Commission Settings</div>
+              <div className="form-body">
+                <p style="font-size:12px;color:#666;margin-bottom:12px">Real Dambulla EC uses a per-kg sliding scale. Edit values below and save. Changes apply immediately to all price breakdowns.</p>
+                <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:14px">
+                  <table className="admin-table" style="width:100%">
+                    <thead><tr><th>Price Range (Rs/kg)</th><th style="text-align:right">Commission (Rs/kg)</th><th>Edit</th></tr></thead>
+                    <tbody>
+                      ${commTable.map((row,i)=>html`
+                        <tr key=${i}>
+                          <td style="font-weight:600">${i===0?'Up to':i===commTable.length-1?'Above Rs '+commTable[i-1].upTo:('Rs '+(commTable[i-1]?.upTo+1||0)+'–'+row.upTo)}</td>
+                          <td style="text-align:right"><span className="price-cell">Rs. ${row.comm.toFixed(2)}</span></td>
+                          <td><input type="number" step="0.25" min="0" style="border:1.5px solid #ddd;border-radius:6px;padding:6px 10px;font-size:13px;width:90px;text-align:right;outline:none" value=${row.comm} onChange=${e=>updComm(i,'comm',e.target.value)}/></td>
+                        </tr>
+                      `)}
+                    </tbody>
+                  </table>
+                </div>
+                <button onClick=${saveCommTable} className="btn-view" style="width:100%;padding:12px">💾 Save Commission Rates ›</button>
+                <button onClick=${()=>{setCommTable(DEFAULT_COMM_TABLE);LS.set('ap3_comm_table',DEFAULT_COMM_TABLE);toast('Reset to DDEC defaults');}} className="btn-secondary" style="width:100%;margin-top:8px;padding:10px">↺ Reset to DDEC Defaults</button>
+              </div>
+            </div>
+            <div style="background:#e3f2fd;border:1.5px solid #90caf9;border-radius:10px;padding:12px 14px;font-size:12px;color:#1565c0">
+              <strong>ℹ DDEC Official Scale:</strong> ≤Rs 9 → 50 cents · Rs 10–29 → Rs 1 · Rs 30–59 → Rs 2 · Rs 60–79 → Rs 4 · Rs 80+ → Rs 5
             </div>
           </div>
         `}
@@ -2706,7 +2874,7 @@ function App(){
   const alerts=LS.get('ap3_alerts')||[];
   return html`
     <div style="min-height:100vh;background:#f4f9f4">
-      <${GlobalNav} lang=${lang} setLang=${changeLang} user=${user} onLogout=${logout}/>
+      <${GlobalNav} lang=${lang} setLang=${changeLang} user=${user} onLogout=${logout} toast=${showToast}/>
       ${alerts[0]&&html`<div className="alert-banner">📡 ${alerts[0].msg}</div>`}
       ${toast&&html`<${Toast} msg=${toast} onDone=${()=>setToast('')}/>`}
       <div style="padding-bottom:40px">
