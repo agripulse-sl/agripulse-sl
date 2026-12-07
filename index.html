@@ -1241,20 +1241,17 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
     const m={id:Date.now(),from:currentUser.name,fromId:currentUser.id,text:input.trim(),time:new Date().toLocaleTimeString('en-LK',{hour:'2-digit',minute:'2-digit'})};
     const updated=[...msgs,m].slice(-100);LS.set(`ap3_chat_${adId}`,updated);setMsgs(updated);setInput('');
   };
-  const confirmDeal=()=>{
+  const sendProposal=()=>{
     if(!dealForm.lockedPrice||!dealForm.qty||!dealForm.pickupDate)return;
-    const dealId='AP-'+new Date().getFullYear()+'-'+Math.floor(1000+Math.random()*8999);
     const farmerData=(LS.get('ap3_users')||[]).find(u=>u.id===ad.farmerId)||{};
     const qty=parseInt(dealForm.qty);
     const agentFee=ad.agentId&&ad.agentFeePerKg?(ad.agentFeePerKg*qty):0;
-    const deal={id:dealId,adId,farmerId:ad.farmerId,farmerName:ad.farmerName||farmerData.name||'Farmer',farmerDistrict:ad.farmerDistrict||farmerData.district||'',buyerId:currentUser.id,buyerName:currentUser.name,buyerBiz:currentUser.biz||'',buyerType:currentUser.buyerType||'external',crop:ad.crop,grade:ad.grade||'B',packaging:ad.packaging||'sacks',lockedPrice:parseInt(dealForm.lockedPrice),qty,paymentMethod:dealForm.paymentMethod,pickupDate:dealForm.pickupDate,location:dealForm.location,confirmedAt:Date.now(),status:'confirmed',...(ad.agentId?{agentId:ad.agentId,agentName:ad.agentName,agentFee}:{})};
-    LS.set('ap3_deals',[...(LS.get('ap3_deals')||[]),deal]);
-    /* Record price history for 30-day chart & market transparency */
-    const ph={id:'ph'+Date.now(),crop:deal.crop,price:deal.lockedPrice,qty,center:ad.targetCenter||'dambulla',ts:Date.now()};
-    LS.set('ap3_price_history',[...(LS.get('ap3_price_history')||[]),ph]);
-    const sysMsg={id:Date.now(),from:'🔒 DEAL CONFIRMED',fromId:'system',text:`Deal #${dealId} · ${deal.qty}kg @ Rs ${deal.lockedPrice}/kg · ${dealForm.pickupDate}`,time:new Date().toLocaleTimeString('en-LK',{hour:'2-digit',minute:'2-digit'})};
+    const orderId='ORD-'+Date.now();
+    const proposal={id:orderId,adId,farmerId:ad.farmerId,farmerName:ad.farmerName||farmerData.name||'Farmer',farmerDistrict:ad.farmerDistrict||farmerData.district||'',buyerId:currentUser.id,buyerName:currentUser.name,buyerBiz:currentUser.biz||'',buyerType:currentUser.buyerType||'external',crop:ad.crop,grade:ad.grade||'B',packaging:ad.packaging||'sacks',lockedPrice:parseInt(dealForm.lockedPrice),qty,paymentMethod:dealForm.paymentMethod,pickupDate:dealForm.pickupDate,location:dealForm.location,proposedAt:Date.now(),status:'deal_proposed',...(ad.agentId?{agentId:ad.agentId,agentName:ad.agentName,agentFee}:{})};
+    LS.set('ap3_orders',[...(LS.get('ap3_orders')||[]),proposal]);
+    const sysMsg={id:Date.now(),from:'📋 DEAL PROPOSAL SENT',fromId:'system',text:`Proposal sent to farmer: ${qty}kg @ Rs ${parseInt(dealForm.lockedPrice)}/kg · Pickup ${dealForm.pickupDate} · Awaiting farmer confirmation`,time:new Date().toLocaleTimeString('en-LK',{hour:'2-digit',minute:'2-digit'})};
     const updated=[...msgs,sysMsg].slice(-100);LS.set(`ap3_chat_${adId}`,updated);setMsgs(updated);
-    setDealMode(false);setDealSlip(deal);if(toast)toast(L(lang,'dealConfirmed'));
+    setDealMode(false);if(toast)toast('Deal proposal sent — waiting for farmer to confirm');
   };
   const df=k=>e=>setDealForm(p=>({...p,[k]:e.target.value}));
   const cr=CROPS[ad.crop];
@@ -1289,7 +1286,7 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
         </div>
         ${dealMode?html`
           <div style="padding:16px;background:#f4f9f4;border-top:2px solid #c8e6c9">
-            <p style="font-size:12px;font-weight:800;color:#1a5c2a;text-transform:uppercase;margin-bottom:12px">🔒 ${L(lang,'confirmDeal')}</p>
+            <p style="font-size:12px;font-weight:800;color:#1565c0;text-transform:uppercase;margin-bottom:12px">📋 Propose Deal Terms — Farmer Must Confirm</p>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
               <div><label className="form-label">Locked Rs/kg</label><input className="form-inp" type="number" value=${dealForm.lockedPrice} onChange=${df('lockedPrice')}/></div>
               <div><label className="form-label">Quantity (kg)</label><input className="form-inp" type="number" value=${dealForm.qty} onChange=${df('qty')}/></div>
@@ -1306,7 +1303,7 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
               <div><label className="form-label">Location</label><input className="form-inp" placeholder="Farm/Center" value=${dealForm.location} onChange=${df('location')}/></div>
             </div>
             <div style="display:flex;gap:8px">
-              <button onClick=${confirmDeal} className="btn-view" style="flex:1">${L(lang,'confirmDeal')} <span>›</span></button>
+              <button onClick=${sendProposal} className="btn-view" style="flex:1">📋 Send Deal Proposal <span>›</span></button>
               <button onClick=${()=>setDealMode(false)} className="btn-secondary">Cancel</button>
             </div>
           </div>
@@ -1317,8 +1314,8 @@ function ChatModal({ad,currentUser,lang,onClose,toast}){
                 style="flex:1;border:1.5px solid #ddd;border-radius:24px;padding:8px 16px;font-size:13px;outline:none"/>
               <button onClick=${send} style="background:#1a5c2a;color:#fff;border:none;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer">›</button>
             </div>
-            <button onClick=${()=>setDealMode(true)} style="width:100%;background:#1a5c2a;color:#fff;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">
-              🔒 ${L(lang,'confirmDeal')}
+            <button onClick=${()=>setDealMode(true)} style="width:100%;background:#2e7d4f;color:#fff;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">
+              📋 Propose Deal Terms
             </button>
           </div>
         `}
@@ -2503,8 +2500,6 @@ function SupplyTab({lang}){
   const chartRef=useRef();const chartInst=useRef();
   const prices=LS.get('ap3_prices')||genPrices();
   const avg=Math.round(Object.values(prices[selCrop]||{}).reduce((a,b)=>a+b,0)/CENTERS.length);
-  const trend=Array.from({length:7},(_,i)=>Math.round(avg*(0.92+Math.sin(i*.9)*.08+i*.01)));
-
   /* ── Oversupply detection: count active ads per crop ── */
   const ads=LS.get('ap3_ads')||[];
   const activeAds=ads.filter(a=>a.status==='open');
@@ -2544,15 +2539,9 @@ function SupplyTab({lang}){
   useEffect(()=>{
     if(!chartRef.current||subTab!=='overview')return;
     if(chartInst.current)chartInst.current.destroy();
-    const datasets=[];
-    if(hasRealHistory){
-      /* Show 30-day real deal price history */
-      datasets.push({label:'Actual deal price (30d)',data:histData,borderColor:'#c62828',backgroundColor:'rgba(198,40,40,.08)',fill:true,tension:.4,spanGaps:true,pointRadius:4,pointBackgroundColor:'#c62828'});
-    }
-    /* Always show reference as a fainter line */
-    datasets.push({label:'Reference price',data:trend,borderColor:'#1a5c2a',borderDash:hasRealHistory?[4,4]:[],backgroundColor:hasRealHistory?'transparent':'rgba(26,92,42,.1)',fill:!hasRealHistory,tension:.4,pointRadius:hasRealHistory?0:3,pointBackgroundColor:'#1a5c2a'});
-    const labels=hasRealHistory?histLabels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-    chartInst.current=new Chart(chartRef.current,{type:'line',data:{labels,datasets},options:{responsive:true,plugins:{legend:{display:true}},scales:{y:{beginAtZero:false,title:{display:true,text:'Rs/kg'}}}}});
+    if(!hasRealHistory)return; /* don't render fake chart */
+    const datasets=[{label:'Avg deal price (Rs/kg)',data:histData,borderColor:'#c62828',backgroundColor:'rgba(198,40,40,.08)',fill:true,tension:.4,spanGaps:true,pointRadius:4,pointBackgroundColor:'#c62828'}];
+    chartInst.current=new Chart(chartRef.current,{type:'line',data:{labels:histLabels,datasets},options:{responsive:true,plugins:{legend:{display:true}},scales:{y:{beginAtZero:false,title:{display:true,text:'Rs/kg'}}}}});
     return()=>{if(chartInst.current){chartInst.current.destroy();chartInst.current=null;}};
   },[selCrop,subTab,hasRealHistory]);
 
@@ -2576,8 +2565,8 @@ function SupplyTab({lang}){
           <strong>⚠️ Oversupplied now:</strong> ${topOversupplied.map(([k,c])=>html`<span key=${k} style="margin-right:8px">${CROPS[k]?.emoji||''} ${k} (${c})</span>`)}
         </div>
       `}
-      <div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:7px 20px;font-size:11px;color:#78350f;display:flex;align-items:center;gap:6px">
-        <span>ℹ️</span><span>Reference prices updated by admin. Red dashed line shows real confirmed deal average.</span>
+      <div style="background:#e8f5e9;border-bottom:1px solid #c8e6c9;padding:7px 20px;font-size:11px;color:#1b5e20;display:flex;align-items:center;gap:6px">
+        <span>ℹ️</span><span>Prices shown are from real confirmed deals in the system. Reference prices set by admin for farmer guidance.</span>
       </div>
       <div className="page-wrap">
         <div className="form-card">
@@ -2618,8 +2607,11 @@ function SupplyTab({lang}){
               </div>
             `}
             <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px">
-              <div style="background:#1a5c2a;color:#fff;padding:12px 16px;font-weight:700">📈 ${hasRealHistory?'30-Day Real Deal Prices':'7-Day Reference Trend'} — ${CROPS[selCrop]?.emoji} ${CROPS[selCrop]?.name[lang]||selCrop}</div>
-              <div style="padding:16px"><canvas ref=${chartRef} height="130"></canvas></div>
+              <div style="background:#1a5c2a;color:#fff;padding:12px 16px;font-weight:700">📈 30-Day Real Deal Prices — ${CROPS[selCrop]?.emoji} ${CROPS[selCrop]?.name[lang]||selCrop}</div>
+              ${hasRealHistory
+                ?html`<div style="padding:16px"><canvas ref=${chartRef} height="130"></canvas></div>`
+                :html`<div style="padding:40px 20px;text-align:center;color:#999"><div style="font-size:40px;margin-bottom:10px">📭</div><p style="font-weight:700;font-size:14px">No transaction data yet</p><p style="font-size:12px;margin-top:4px">Price history will appear here once buyers and farmers confirm deals for this crop.</p></div>`
+              }
             </div>
           </div>
         `}
@@ -2962,7 +2954,7 @@ function AdminDash({lang,user,toast}){
   const saveCommTable=()=>{LS.set('ap3_comm_table',commTable);toast('Commission rates saved!');};
   const updComm=(i,field,val)=>{setCommTable(t=>t.map((r,idx)=>idx===i?{...r,[field]:parseFloat(val)||0}:r));};
 
-  const tabs=[['prices','💰 Prices'],['commission','📐 Commission'],['analytics','📊 Analytics'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['users','👥 Users'],...(isPrimaryAdmin?[['addaccount','🛡 Add Account']]:[])];
+  const tabs=[['prices','💰 Prices'],['commission','📐 Commission'],['analytics','📊 Analytics'],['forecast','🤖 Forecast'],['broadcast','📡 Broadcast'],['orders','📋 Orders'],['deals','🤝 Deals'],['allads','📢 All Ads'],['users','👥 Users'],...(isPrimaryAdmin?[['addaccount','🛡 Add Account']]:[])];
 
   return html`
     <div>
@@ -3111,6 +3103,44 @@ function AdminDash({lang,user,toast}){
             `;})}
           </div>
         `}
+        ${tab==='forecast'&&html`<${PredictionTab} lang=${lang} user=${user}/>`}
+        ${tab==='allads'&&html`
+          <div>
+            ${(()=>{
+              const allAds=LS.get('ap3_ads')||[];
+              const deleteAd=(id)=>{
+                if(!confirm('Delete this ad?'))return;
+                const updated=(LS.get('ap3_ads')||[]).filter(a=>a.id!==id);
+                LS.set('ap3_ads',updated);
+                /* remove photo */
+                if(_fbdb){_fbdb.collection('photos').doc(id).delete().catch(()=>{});}
+                try{localStorage.removeItem('ap3_photo_'+id);}catch{}
+                toast('Ad deleted');
+              };
+              return html`
+                <p style="font-size:12px;color:#666;margin-bottom:10px">📢 ${allAds.length} total ads — ${allAds.filter(a=>a.status==='open').length} open · ${allAds.filter(a=>a.status==='sold').length} sold</p>
+                ${allAds.length===0&&html`<div style="text-align:center;padding:40px;color:#999">No ads in the system.</div>`}
+                ${[...allAds].reverse().map(ad=>{
+                  const ph=getAdPhoto(ad);
+                  return html`
+                    <div key=${ad.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:10px;display:flex;gap:12px;padding:12px;align-items:flex-start">
+                      ${ph?html`<img src=${ph} style="width:52px;height:52px;border-radius:8px;object-fit:cover;flex-shrink:0"/>`:html`<div style="width:52px;height:52px;border-radius:8px;background:#f0f4f0;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${CROPS[ad.crop]?.emoji||'🌿'}</div>`}
+                      <div style="flex:1;min-width:0">
+                        <div style="font-weight:800;color:#1a5c2a;font-size:13px">${CROPS[ad.crop]?.emoji||''} ${CROPS[ad.crop]?.name.en||ad.crop}</div>
+                        <div style="font-size:11px;color:#555">${ad.qty}kg · Rs.${ad.askPrice}/kg · ${ad.farmerName||ad.farmerId}</div>
+                        <div style="font-size:10px;color:#888">${ad.targetCenter||'—'} · ${new Date(ad.postedAt||Date.now()).toLocaleDateString()}</div>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0;align-items:flex-end">
+                        <span style=${'font-size:10px;padding:2px 8px;border-radius:10px;font-weight:700;background:'+(ad.status==='open'?'#e8f5e9':'#f5f5f5')+';color:'+(ad.status==='open'?'#1a5c2a':'#888')}>${ad.status||'open'}</span>
+                        <button onClick=${()=>deleteAd(ad.id)} style="background:#fef2f2;color:#c00;border:1px solid #fca5a5;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer">🗑 Delete</button>
+                      </div>
+                    </div>
+                  `;
+                })}
+              `;
+            })()}
+          </div>
+        `}
         ${tab==='users'&&html`
           <div>
             <p style="font-size:12px;color:#666;margin-bottom:10px">🌱 ${farmers.length} farmers · 🛒 ${buyers.length} buyers · 🚐 ${collectors.length} collectors · 🤝 ${agents.length} agents</p>
@@ -3255,22 +3285,68 @@ function FarmerOrders({lang,user,toast}){
     LS.set('ap3_orders',(LS.get('ap3_orders')||[]).map(o=>o.id===id?{...o,status}:o));
     toast(status==='accepted'?'✓ Order accepted!':'Order rejected');
   };
+  const confirmDealProposal=(order)=>{
+    /* Farmer confirms → create actual deal + price history */
+    const dealId='AP-'+new Date().getFullYear()+'-'+Math.floor(1000+Math.random()*8999);
+    const deal={id:dealId,adId:order.adId,farmerId:order.farmerId,farmerName:order.farmerName,farmerDistrict:order.farmerDistrict||'',buyerId:order.buyerId,buyerName:order.buyerName,buyerBiz:order.buyerBiz||'',buyerType:order.buyerType||'external',crop:order.crop,grade:order.grade||'B',packaging:order.packaging||'sacks',lockedPrice:order.lockedPrice,qty:order.qty,paymentMethod:order.paymentMethod,pickupDate:order.pickupDate,location:order.location||'',confirmedAt:Date.now(),status:'confirmed',...(order.agentId?{agentId:order.agentId,agentName:order.agentName,agentFee:order.agentFee}:{})};
+    LS.set('ap3_deals',[...(LS.get('ap3_deals')||[]),deal]);
+    /* Record price history */
+    const ad=(LS.get('ap3_ads')||[]).find(a=>a.id===order.adId)||{};
+    const ph={id:'ph'+Date.now(),crop:deal.crop,price:deal.lockedPrice,qty:deal.qty,center:ad.targetCenter||'dambulla',ts:Date.now()};
+    LS.set('ap3_price_history',[...(LS.get('ap3_price_history')||[]),ph]);
+    /* Mark ad as sold */
+    LS.set('ap3_ads',(LS.get('ap3_ads')||[]).map(a=>a.id===order.adId?{...a,status:'sold'}:a));
+    /* Update order status */
+    LS.set('ap3_orders',(LS.get('ap3_orders')||[]).map(o=>o.id===order.id?{...o,status:'deal_confirmed',dealId}:o));
+    toast(`✅ Deal ${dealId} confirmed!`);
+  };
   const pending=orders.filter(o=>o.status==='pending');
-  const past=orders.filter(o=>o.status!=='pending');
-  const payLabel=(m)=>m==='spot_cash'?'💵 Spot Cash':m==='bank'?'🏦 Bank Transfer':'📆 7-Day Credit';
+  const proposed=orders.filter(o=>o.status==='deal_proposed');
+  const past=orders.filter(o=>!['pending','deal_proposed'].includes(o.status));
+  const payLabel=(m)=>m==='spot_cash'?'💵 Spot Cash':m==='bank_transfer'?'🏦 Bank Transfer':'📆 7-Day Credit';
+  const totalActive=pending.length+proposed.length;
   return html`
     <div>
       <div className="section-head">
         <h2>📬 Incoming Orders</h2>
-        ${pending.length>0&&html`<span style="background:#c00;color:#fff;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700">${pending.length} pending</span>`}
+        ${totalActive>0&&html`<span style="background:#c00;color:#fff;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700">${totalActive} pending</span>`}
       </div>
       <div className="page-wrap">
         ${orders.length===0&&html`
           <div style="text-align:center;padding:48px 20px;color:#999">
             <div style="font-size:56px;margin-bottom:12px">📭</div>
             <p style="font-size:14px;font-weight:600">No incoming orders yet</p>
-            <p style="font-size:12px;margin-top:6px">When buyers place orders on your ads, they appear here.</p>
+            <p style="font-size:12px;margin-top:6px">When buyers negotiate and send deal proposals, they appear here for you to confirm.</p>
           </div>
+        `}
+        ${proposed.length>0&&html`
+          <p style="font-size:12px;color:#1565c0;font-weight:700;padding:4px 0 8px;text-transform:uppercase;letter-spacing:.5px">🤝 Deal Proposals — Requires Your Confirmation</p>
+        `}
+        ${proposed.map(o=>html`
+          <div key=${o.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px;border-left:4px solid #1565c0">
+            <div style="background:#e3f2fd;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <p style="font-weight:800;font-size:15px">${CROPS[o.crop]?.emoji||'🌱'} ${CROPS[o.crop]?.name[lang]||o.crop}</p>
+                <p style="font-size:12px;color:#555;margin-top:2px">📋 Proposal from ${o.buyerName}${o.buyerBiz?' · '+o.buyerBiz:''}</p>
+              </div>
+              <span style="background:#1565c0;color:#fff;border-radius:16px;padding:4px 10px;font-size:11px;font-weight:700">PROPOSAL</span>
+            </div>
+            <div style="padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Quantity</p><p style="font-weight:800;font-size:16px">${o.qty} kg</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Proposed Price</p><p style="font-weight:800;font-size:16px;color:#1a5c2a">Rs. ${o.lockedPrice}/kg</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Total Value</p><p style="font-weight:700;color:#1565c0">Rs. ${((o.qty||0)*(o.lockedPrice||0)).toLocaleString()}</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Payment</p><p style="font-weight:700;font-size:12px">${payLabel(o.paymentMethod)}</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Pickup Date</p><p style="font-weight:700;font-size:12px">${o.pickupDate||'—'}</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Location</p><p style="font-size:12px;color:#666">${o.location||'—'}</p></div>
+            </div>
+            <div style="padding:12px 16px;border-top:1px solid #e3f2fd;display:flex;gap:10px">
+              <button onClick=${()=>confirmDealProposal(o)} style="flex:1;background:#1a5c2a;color:#fff;border:none;padding:11px;border-radius:8px;font-size:14px;font-weight:800;cursor:pointer">✅ Confirm Deal</button>
+              <button onClick=${()=>updateStatus(o.id,'rejected')} style="flex:1;background:#fef2f2;color:#c00;border:1px solid #fca5a5;padding:11px;border-radius:8px;font-size:14px;font-weight:800;cursor:pointer">✕ Decline</button>
+            </div>
+          </div>
+        `)}
+        ${pending.length>0&&html`
+          <p style="font-size:12px;color:#f5a623;font-weight:700;padding:4px 0 8px;text-transform:uppercase;letter-spacing:.5px">📦 Direct Orders</p>
         `}
         ${pending.map(o=>html`
           <div key=${o.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px;border-left:4px solid #f5a623">
@@ -3283,11 +3359,9 @@ function FarmerOrders({lang,user,toast}){
             </div>
             <div style="padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
               <div><p style="font-size:10px;color:#999;text-transform:uppercase">Quantity</p><p style="font-weight:800;font-size:16px">${o.qty} kg</p></div>
-              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Offer Price</p><p style="font-weight:800;font-size:16px;color:#1a5c2a">Rs. ${o.offerPrice}/kg</p></div>
-              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Total Value</p><p style="font-weight:700;color:#1565c0">Rs. ${(o.qty*o.offerPrice).toLocaleString()}</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Offer Price</p><p style="font-weight:800;font-size:16px;color:#1a5c2a">Rs. ${o.offerPrice||o.lockedPrice||'—'}/kg</p></div>
+              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Total Value</p><p style="font-weight:700;color:#1565c0">Rs. ${((o.qty||0)*(o.offerPrice||o.lockedPrice||0)).toLocaleString()}</p></div>
               <div><p style="font-size:10px;color:#999;text-transform:uppercase">Payment</p><p style="font-weight:700;font-size:12px">${payLabel(o.paymentMethod)}</p></div>
-              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Delivery</p><p style="font-weight:700;font-size:12px">${o.type==='pickup'?'🚗 Buyer Pickup':'🚚 Need Delivery'}</p></div>
-              <div><p style="font-size:10px;color:#999;text-transform:uppercase">Placed</p><p style="font-size:12px;color:#666">${new Date(o.placed).toLocaleDateString('en-LK')}</p></div>
             </div>
             ${o.note&&html`<div style="padding:0 16px 12px"><p style="font-size:12px;color:#555;background:#f9f9f9;border-radius:6px;padding:8px 10px;font-style:italic">"${o.note}"</p></div>`}
             <div style="padding:12px 16px;border-top:1px solid #f5f5f5;display:flex;gap:10px">
@@ -3297,14 +3371,15 @@ function FarmerOrders({lang,user,toast}){
           </div>
         `)}
         ${past.length>0&&html`
-          <p style="font-size:12px;color:#999;font-weight:700;padding:8px 0 6px;text-transform:uppercase;letter-spacing:.5px">Past Orders</p>
+          <p style="font-size:12px;color:#999;font-weight:700;padding:8px 0 6px;text-transform:uppercase;letter-spacing:.5px">History</p>
           ${past.map(o=>html`
-            <div key=${o.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);margin-bottom:8px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-left:4px solid ${o.status==='accepted'?'#1a5c2a':'#ddd'}">
+            <div key=${o.id} style="background:#fff;border-radius:10px;box-shadow:var(--shadow);margin-bottom:8px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-left:4px solid ${o.status==='deal_confirmed'||o.status==='accepted'?'#1a5c2a':'#ddd'}">
               <div>
                 <p style="font-weight:700;font-size:14px">${CROPS[o.crop]?.emoji||'🌱'} ${CROPS[o.crop]?.name[lang]||o.crop} · ${o.qty}kg</p>
-                <p style="font-size:12px;color:#666">👤 ${o.buyerName} · Rs.${o.offerPrice}/kg</p>
+                <p style="font-size:12px;color:#666">👤 ${o.buyerName} · Rs.${o.lockedPrice||o.offerPrice||'—'}/kg</p>
+                ${o.dealId&&html`<p style="font-size:11px;color:#1a5c2a;font-weight:700">${o.dealId}</p>`}
               </div>
-              <span style=${'padding:4px 10px;border-radius:16px;font-size:11px;font-weight:700;background:'+(o.status==='accepted'?'#e8f5e9':'#fef2f2')+';color:'+(o.status==='accepted'?'#1a5c2a':'#c00')}>${o.status.toUpperCase()}</span>
+              <span style=${'padding:4px 10px;border-radius:16px;font-size:11px;font-weight:700;background:'+(o.status==='deal_confirmed'||o.status==='accepted'?'#e8f5e9':o.status==='rejected'?'#fef2f2':'#f5f5f5')+';color:'+(o.status==='deal_confirmed'||o.status==='accepted'?'#1a5c2a':o.status==='rejected'?'#c00':'#555')}>${o.status==='deal_confirmed'?'✅ DEAL LOCKED':o.status.toUpperCase()}</span>
             </div>
           `)}
         `}
@@ -3724,6 +3799,177 @@ function FarmerAgentManager({lang,user,toast}){
     </div>
   `;
 }
+/* ═══════════════════════════════════════════════════
+   AI PREDICTION TAB — 6-Month Supply & Demand Forecast
+   Uses linear regression on deals, ads, and orders data
+═══════════════════════════════════════════════════ */
+function PredictionTab({lang}){
+  useFireData();
+  const predRef=useRef();
+  const predInst=useRef();
+  const [selCrop,setSelCrop]=useState(Object.keys(CROPS)[0]);
+
+  /* ── Gather historical data ── */
+  const deals=LS.get('ap3_deals')||[];
+  const ads=LS.get('ap3_ads')||[];
+  const orders=LS.get('ap3_orders')||[];
+
+  /* Linear regression helper: returns {slope, intercept} from [[x,y],...] */
+  const linReg=(pts)=>{
+    if(pts.length<2)return{slope:0,intercept:pts[0]?pts[0][1]:0};
+    const n=pts.length;
+    const sx=pts.reduce((a,[x])=>a+x,0);
+    const sy=pts.reduce((a,[,y])=>a+y,0);
+    const sxy=pts.reduce((a,[x,y])=>a+x*y,0);
+    const sx2=pts.reduce((a,[x])=>a+x*x,0);
+    const denom=n*sx2-sx*sx;
+    if(denom===0)return{slope:0,intercept:sy/n};
+    return{slope:(n*sxy-sx*sy)/denom,intercept:(sy*sx2-sx*sxy)/denom};
+  };
+
+  /* ── Build 6-month forecast for selected crop ── */
+  const now=Date.now();
+  const SIX_MONTHS=180*24*60*60*1000;
+  const ONE_MONTH=30*24*60*60*1000;
+
+  /* Past 6 months of supply (kg listed) & demand (kg in orders/deals) per month */
+  const supplyPts=[],demandPts=[];
+  for(let m=5;m>=0;m--){
+    const mStart=now-(m+1)*ONE_MONTH;
+    const mEnd=now-m*ONE_MONTH;
+    const monthAds=ads.filter(a=>{const t=a.postedAt||a.createdAt||0;return t>=mStart&&t<mEnd&&a.crop===selCrop;});
+    const monthDeals=deals.filter(d=>{const t=d.confirmedAt||0;return t>=mStart&&t<mEnd&&d.crop===selCrop;});
+    const monthOrders=orders.filter(o=>{const t=o.proposedAt||o.placed||0;return t>=mStart&&t<mEnd&&o.crop===selCrop;});
+    const supplyKg=monthAds.reduce((s,a)=>s+(a.qty||0),0);
+    const demandKg=[...monthDeals,...monthOrders].reduce((s,x)=>s+(x.qty||0),0);
+    const xIdx=5-m; /* 0=5mo ago … 5=this month */
+    supplyPts.push([xIdx,supplyKg]);
+    demandPts.push([xIdx,demandKg]);
+  }
+
+  const hasAnyData=supplyPts.some(([,y])=>y>0)||demandPts.some(([,y])=>y>0);
+
+  const supplyReg=linReg(supplyPts);
+  const demandReg=linReg(demandPts);
+
+  /* Generate 12 labels: 6 past months + 6 future */
+  const labels=[];
+  const supplyAll=[],demandAll=[],supplyForecast=[],demandForecast=[];
+  for(let i=0;i<12;i++){
+    const d=new Date(now-(5-i)*ONE_MONTH);
+    labels.push(d.toLocaleDateString('en-LK',{month:'short',year:'2-digit'}));
+    const xHist=i; /* 0–5 = historical */
+    const xFut=i;  /* used for regression projection */
+    const sv=Math.max(0,Math.round(supplyReg.slope*xFut+supplyReg.intercept));
+    const dv=Math.max(0,Math.round(demandReg.slope*xFut+demandReg.intercept));
+    if(i<6){supplyAll.push(sv);demandAll.push(dv);supplyForecast.push(null);demandForecast.push(null);}
+    else{supplyAll.push(null);demandAll.push(null);supplyForecast.push(sv);demandForecast.push(dv);}
+  }
+
+  /* Per-crop summary table */
+  const cropSummary=Object.keys(CROPS).map(crop=>{
+    const cropDeals=deals.filter(d=>d.crop===crop&&d.confirmedAt>now-SIX_MONTHS);
+    const cropAds=ads.filter(a=>a.crop===crop&&(a.postedAt||0)>now-SIX_MONTHS&&a.status==='open');
+    const cropOrders=orders.filter(o=>o.crop===crop&&(o.proposedAt||o.placed||0)>now-SIX_MONTHS);
+    const totalSupply=cropAds.reduce((s,a)=>s+(a.qty||0),0);
+    const totalDemand=[...cropDeals,...cropOrders].reduce((s,x)=>s+(x.qty||0),0);
+    const ratio=totalSupply>0?(totalDemand/totalSupply):null;
+    return{crop,totalSupply,totalDemand,ratio,dealCount:cropDeals.length};
+  }).filter(r=>r.totalSupply>0||r.totalDemand>0).sort((a,b)=>(b.totalSupply+b.totalDemand)-(a.totalSupply+a.totalDemand));
+
+  useEffect(()=>{
+    if(!predRef.current)return;
+    if(predInst.current)predInst.current.destroy();
+    if(!hasAnyData)return;
+    predInst.current=new Chart(predRef.current,{type:'line',data:{labels,datasets:[
+      {label:'Supply — Past (kg)',data:supplyAll,borderColor:'#1a5c2a',backgroundColor:'rgba(26,92,42,.1)',fill:true,tension:.4,spanGaps:false,pointRadius:4,borderWidth:2},
+      {label:'Demand — Past (kg)',data:demandAll,borderColor:'#1565c0',backgroundColor:'rgba(21,101,192,.08)',fill:true,tension:.4,spanGaps:false,pointRadius:4,borderWidth:2},
+      {label:'Supply — Forecast',data:supplyForecast,borderColor:'#1a5c2a',borderDash:[6,4],backgroundColor:'transparent',fill:false,tension:.4,spanGaps:true,pointRadius:3,borderWidth:2},
+      {label:'Demand — Forecast',data:demandForecast,borderColor:'#1565c0',borderDash:[6,4],backgroundColor:'transparent',fill:false,tension:.4,spanGaps:true,pointRadius:3,borderWidth:2},
+    ]},options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+ctx.parsed.y.toLocaleString()+' kg'}}},scales:{y:{beginAtZero:true,title:{display:true,text:'Quantity (kg)'}},x:{title:{display:true,text:'Month'}}}}});
+    return()=>{if(predInst.current){predInst.current.destroy();predInst.current=null;}};
+  },[selCrop,hasAnyData]);
+
+  const trend=supplyReg.slope>demandReg.slope?'🔴 Rising supply':supplyReg.slope<demandReg.slope?'🔵 Rising demand':'⚖️ Balanced';
+  const forecastSupply=Math.max(0,Math.round(supplyReg.slope*11+supplyReg.intercept));
+  const forecastDemand=Math.max(0,Math.round(demandReg.slope*11+demandReg.intercept));
+
+  return html`
+    <div>
+      <div className="section-head"><h2>🤖 AI Supply & Demand Forecast</h2></div>
+      <div className="page-wrap">
+        <div style="background:#e8f5e9;border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:12px;color:#1b5e20">
+          <strong>How this works:</strong> Linear regression on 6 months of ads (supply) and deals+orders (demand). Dashed lines = next 6-month projection. All data from real system activity — no fake numbers.
+        </div>
+
+        <div className="form-card" style="margin-bottom:14px">
+          <div className="form-head">Crop Forecast</div>
+          <div className="form-body">
+            <select className="form-select" value=${selCrop} onChange=${e=>setSelCrop(e.target.value)}>
+              ${Object.entries(CROPS).map(([k,v])=>html`<option key=${k} value=${k}>${v.emoji} ${v.name[lang]||v.name.en}</option>`)}
+            </select>
+          </div>
+        </div>
+
+        ${hasAnyData?html`
+          <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:14px">
+            <div style="background:linear-gradient(135deg,#1a5c2a,#1565c0);color:#fff;padding:12px 16px">
+              <p style="font-weight:800;font-size:14px">${CROPS[selCrop]?.emoji} ${CROPS[selCrop]?.name[lang]||selCrop} — 12-Month View (6 past + 6 forecast)</p>
+              <p style="font-size:11px;opacity:.85;margin-top:3px">Trend: ${trend} · 6mo forecast: Supply ${forecastSupply.toLocaleString()}kg / Demand ${forecastDemand.toLocaleString()}kg</p>
+            </div>
+            <div style="padding:16px"><canvas ref=${predRef} height="150"></canvas></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid #f0f0f0">
+              <div style="padding:14px;text-align:center;border-right:1px solid #f0f0f0">
+                <p style="font-size:10px;color:#999;text-transform:uppercase">6-Mo Supply Forecast</p>
+                <p style="font-size:20px;font-weight:900;color:#1a5c2a">${forecastSupply.toLocaleString()} kg</p>
+              </div>
+              <div style="padding:14px;text-align:center">
+                <p style="font-size:10px;color:#999;text-transform:uppercase">6-Mo Demand Forecast</p>
+                <p style="font-size:20px;font-weight:900;color:#1565c0">${forecastDemand.toLocaleString()} kg</p>
+              </div>
+            </div>
+          </div>
+        `:html`
+          <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:40px 20px;text-align:center;color:#999;margin-bottom:14px">
+            <div style="font-size:48px;margin-bottom:10px">📡</div>
+            <p style="font-weight:700;font-size:14px">Not enough data yet</p>
+            <p style="font-size:12px;margin-top:6px">Forecast improves as buyers and farmers complete deals. Start trading to build history.</p>
+          </div>
+        `}
+
+        ${cropSummary.length>0&&html`
+          <div style="background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:14px">
+            <div style="background:#1a5c2a;color:#fff;padding:12px 16px;font-weight:700;font-size:13px">📊 All Crops — Supply vs Demand (last 6 months)</div>
+            ${cropSummary.map(r=>html`
+              <div key=${r.crop} style="padding:12px 16px;border-bottom:1px solid #f5f5f5;display:grid;grid-template-columns:auto 1fr 1fr 1fr auto;gap:8px;align-items:center">
+                <span style="font-size:18px">${CROPS[r.crop]?.emoji||'🌿'}</span>
+                <div>
+                  <p style="font-weight:700;font-size:13px">${CROPS[r.crop]?.name[lang]||r.crop}</p>
+                  <p style="font-size:10px;color:#999">${r.dealCount} deals</p>
+                </div>
+                <div style="text-align:center">
+                  <p style="font-size:10px;color:#999">Supply</p>
+                  <p style="font-weight:700;color:#1a5c2a">${r.totalSupply.toLocaleString()}kg</p>
+                </div>
+                <div style="text-align:center">
+                  <p style="font-size:10px;color:#999">Demand</p>
+                  <p style="font-weight:700;color:#1565c0">${r.totalDemand.toLocaleString()}kg</p>
+                </div>
+                <div style="text-align:right">
+                  ${r.ratio===null?html`<span style="font-size:11px;color:#999">—</span>`
+                  :r.ratio>=1?html`<span style="background:#e8f5e9;color:#1a5c2a;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:700">🔵 ${Math.round(r.ratio*100)}%</span>`
+                  :html`<span style="background:#fef2f2;color:#c62828;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:700">⬇ ${Math.round(r.ratio*100)}%</span>`}
+                </div>
+              </div>
+            `)}
+            <div style="padding:10px 16px;background:#f9f9f9;font-size:11px;color:#666">Demand % = demand ÷ supply. 🔵 ≥100% means demand equals or exceeds supply — good time to sell.</div>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
 function FarmerPortal({lang,user,toast}){
   useFireData();
   const [tab,setTab]=useState('crops');
@@ -3737,7 +3983,7 @@ function FarmerPortal({lang,user,toast}){
     ['guide',lang==='si'?'වගා':'Crop Guide','📚',0],
     ['weather',L(lang,'tabWeather'),'🌤',0],
     ['supply',L(lang,'tabSupply'),'📊',0],
-    ['cold','Cold Store','❄️',0],
+    ['forecast','AI Forecast','🤖',0],
     ['transport',L(lang,'tabTransport'),'🚛',0],
   ];
   return html`
@@ -3760,7 +4006,7 @@ function FarmerPortal({lang,user,toast}){
         ${tab==='guide'&&html`<${CropGuide} lang=${lang}/>`}
         ${tab==='weather'&&html`<${WeatherTab} lang=${lang} user=${user}/>`}
         ${tab==='supply'&&html`<${SupplyTab} lang=${lang}/>`}
-        ${tab==='cold'&&html`<${ColdStorageTab} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='forecast'&&html`<${PredictionTab} lang=${lang} user=${user}/>`}
         ${tab==='transport'&&html`<${TransportTab} lang=${lang} user=${user} toast=${toast}/>`}
       </div>
     </div>
@@ -3769,7 +4015,7 @@ function FarmerPortal({lang,user,toast}){
 function BuyerPortal({lang,user,toast}){
   useFireData();
   const [tab,setTab]=useState('market');
-  const tabs=[['market',L(lang,'tabMarket'),'🌾'],['nego',L(lang,'tabNego'),'🤝'],['supply',L(lang,'tabBSupply'),'📊'],['cold','Cold Store','❄️'],['weather',L(lang,'tabBWeather'),'🌤'],['transport',L(lang,'tabTransport'),'🚛']];
+  const tabs=[['market',L(lang,'tabMarket'),'🌾'],['nego',L(lang,'tabNego'),'🤝'],['supply',L(lang,'tabBSupply'),'📊'],['forecast','AI Forecast','🤖'],['weather',L(lang,'tabBWeather'),'🌤'],['transport',L(lang,'tabTransport'),'🚛']];
   return html`
     <div>
       <div className="tab-nav">
@@ -3783,7 +4029,7 @@ function BuyerPortal({lang,user,toast}){
         ${tab==='market'&&html`<${BuyerMarket} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='nego'&&html`<${BuyerNego} lang=${lang} user=${user} toast=${toast}/>`}
         ${tab==='supply'&&html`<${SupplyTab} lang=${lang}/>`}
-        ${tab==='cold'&&html`<${ColdStorageTab} lang=${lang} user=${user} toast=${toast}/>`}
+        ${tab==='forecast'&&html`<${PredictionTab} lang=${lang} user=${user}/>`}
         ${tab==='weather'&&html`<${WeatherTab} lang=${lang} user=${user}/>`}
         ${tab==='transport'&&html`<${TransportTab} lang=${lang} user=${user} toast=${toast}/>`}
       </div>
